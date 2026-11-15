@@ -1,0 +1,35 @@
+# Baseline RAG configuration. Every key is logged as an MLflow param.
+corpus: code_du_travail          # code_du_travail | idarati | constitution
+language: fr
+
+chunking:
+  chunk_size: 512                # tokens (approx.)
+  chunk_overlap: 64
+
+embedding:
+  provider: ollama
+  model: bge-m3                  # alternative: nomic-embed-text
+
+vector_store:
+  provider: chroma
+  persist_dir: ./chroma_db
+  top_k: 5
+
+llm:
+  provider: ollama
+  base_url: http://localhost:11434
+  model: qwen2.5:3b
+  temperature: 0.0
+  prompt: strict                 # strict (answer only from context) | free
+
+judge:                           # LLM used by RAGAS
+  provider: ollama
+  model: qwen2.5:3b
+  temperature: 0.0
+
+evaluation:
+  questions_file: data/questions/code_du_travail.jsonl
+  metrics: [faithfulness, answer_relevancy, context_precision, context_recall, answer_correctness]
+  repeats: 2                     # runs per config, report mean ± std
+  mlflow_tracking_uri: http://localhost:5000
+  experiment_name: rag-eval
