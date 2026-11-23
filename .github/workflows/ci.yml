@@ -12,10 +12,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
-      - name: Install
-        run: pip install -e ".[dev]"
+          python-version: "3.13"
+      - name: Install backend
+        run: pip install -e "backend[dev]"
       - name: Lint
-        run: ruff check .
-      - name: Unit tests
+        run: ruff check backend tests
+      - name: Unit tests (no model server needed)
+        working-directory: backend
         run: pytest -q

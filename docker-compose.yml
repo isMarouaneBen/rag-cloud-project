@@ -1,6 +1,6 @@
 services:
   ollama:
-    image: ollama/ollama:latest
+    image: ollama/ollama:0.14.1
     container_name: ollama
     ports:
       - "11434:11434"
@@ -8,31 +8,13 @@ services:
       - ollama_models:/root/.ollama
     restart: unless-stopped
 
-  mlflow:
-    image: ghcr.io/mlflow/mlflow:v2.17.2
-    container_name: mlflow
-    command: >
-      mlflow server --host 0.0.0.0 --port 5000
-      --backend-store-uri sqlite:///mlflow/mlflow.db
-      --default-artifact-root /mlflow/artifacts
-    ports:
-      - "5000:5000"
-    volumes:
-      - mlflow_data:/mlflow
-    restart: unless-stopped
-
-  app:
+  backend:
     build: .
-    container_name: rageval
+    container_name: eki-backend
     environment:
-      OLLAMA_BASE_URL: http://ollama:11434
-      MLFLOW_TRACKING_URI: http://mlflow:5000
-    volumes:
-      - ./:/work
-    working_dir: /work
-    depends_on: [ollama, mlflow]
-    profiles: [eval]           # started only with `docker compose --profile eval run app rageval evaluate`
+      EKI_OLLAMA_BASE_URL: http://ollama:11434
+    depends_on: [ollama]
+    profiles: [app]   # docker compose --profile app run backend ask "..." --role it
 
 volumes:
   ollama_models:
-  mlflow_data:

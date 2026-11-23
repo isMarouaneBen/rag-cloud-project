@@ -1,42 +1,43 @@
-# rag-cloud-project — Pipeline d'évaluation d'un système RAG dans le cloud
+# Enterprise Knowledge Intelligence — Secure RAG & Automated Evaluation (Azure)
 
-Mini-projet du module **Cloud / DevOps / MLOps / DataOps 2026-2027**, sujet n° 33 *« Évaluation d'un système RAG »*.
+Projet du module **Cloud / DevOps / MLOps / DataOps 2026-2027**, référentiel MLOps-D « Évaluation d'un système RAG ».
+**Équipe** : Marouane BEN HADDOU, Amine EL GARDOUME · **Cahier des charges** : v2.0 du 23/11/2026 (14 jours, 200 USD de crédits Azure).
 
-**Équipe** : Marouane BEN HADDOU, Amine EL GARDOUME — **Deadline** : 6 décembre 2026
+Assistant documentaire d'une entreprise fictive : réponses **citées** fondées uniquement sur les documents
+**autorisés** (périmètres `public` / `it` / `rh`, filtrage côté serveur), abstention quand la preuve manque,
+benchmark **RAGAS** de deux configurations, **quality gate** CI et déploiement Azure léger.
 
-## Idée
+- Backlog jour par jour : [`docs/TASKS.md`](docs/TASKS.md)
+- Écarts assumés par rapport au cahier (PydanticAI, Ollama local, hexagonal, pas de MLflow) : [`docs/ADR-001-cadrage-v2.md`](docs/ADR-001-cadrage-v2.md)
 
-Un petit RAG (Ollama `qwen2.5:3b`, embeddings `bge-m3`, Chroma, LangChain) sur un corpus marocain public, et surtout un **pipeline MLOps d'évaluation** autour :
-
-- jeu de questions avec réponses de référence ;
-- métriques **RAGAS** + latence ;
-- suivi d'expériences **MLflow** ;
-- **quality gate** GitHub Actions qui fait échouer la CI si la qualité baisse ;
-- rapport d'**analyse d'erreurs** automatique ;
-- exécution dans le cloud (VM Terraform + Docker Compose + runner self-hosted).
-
-👉 Proposition complète, architecture, calendrier et **décision à prendre avant le 19 novembre** : [`docs/PROPOSAL.md`](docs/PROPOSAL.md)
-
-## Démarrage rapide (local)
+## Démarrage local
 
 ```bash
-python -m venv .venv && source .venv/bin/activate   # Windows : .venv\Scripts\activate
-pip install -e ".[dev]"
-docker compose up -d                                 # Ollama + MLflow (http://localhost:5000)
-docker compose exec ollama ollama pull qwen2.5:3b
-docker compose exec ollama ollama pull bge-m3
-rageval --help
-pytest
+py -3.13 -m venv .venv && .venv\Scripts\activate        # Linux/macOS : python3.13 -m venv .venv && source .venv/bin/activate
+pip install -e "backend[dev]"
+ollama pull qwen2.5:7b-instruct && ollama pull bge-m3     # ou : docker compose up -d ollama
+eki ingest --config evaluation/configs/A.yaml             # construit data/index/A à partir de data/corpus
+eki ask "Comment me connecter au VPN ?" --role it --config evaluation/configs/A.yaml
 ```
+
+Tests et lint (aucun serveur de modèle nécessaire) : `cd backend && pytest -q && ruff check .`
+
+Le fournisseur de modèle est une simple chaîne : `EKI_LLM_MODEL=ollama:qwen2.5:7b-instruct` (défaut),
+`azure:<deployment>`, `openai:<model>`. Idem `EKI_EMBEDDING_MODEL=ollama:bge-m3`.
 
 ## Structure
 
 ```
-configs/            rag.yaml (paramètres RAG), gate.yaml (seuils du quality gate)
-data/corpus/        textes bruts par corpus
-data/questions/     questions + réponses de référence (jsonl)
-src/rageval/        ingest, rag, evaluate, gate, error_analysis, cli
-tests/              tests unitaires (LLM mocké)
-infra/terraform/    VM cloud + cloud-init
-.github/workflows/  ci.yml (lint + tests), eval.yml (évaluation + gate)
+backend/eki/            package Python (architecture hexagonale)
+  domain/               modèles §4.1/§5.3, ports, ACL, chunking, quality gate, services (ingestion, retrieval, qa)
+  adapters/             llm (PydanticAI), embeddings (Ollama, fake), index (FAISS), parsers (md/txt/pdf), storage
+  api/                  FastAPI (J4-J5)
+  cli.py                eki ingest | search | ask | gate
+data/corpus/<scope>/    documents synthétiques par périmètre ; data/index/<version>/ snapshots FAISS + manifest
+evaluation/             configs A/B, gate.yaml, golden_set.csv (J7), run_eval.py (J7), reports/
+ingestion/              build_index.py (J3)
+frontend/               React/Vite (J6)
+infra/                  scripts Azure CLI (J11)
+tests/                  pytest, LLM et embeddings simulés
+docs/                   ADR, backlog, architecture, proposition initiale (historique)
 ```

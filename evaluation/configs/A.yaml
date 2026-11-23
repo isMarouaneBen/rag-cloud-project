@@ -1,0 +1,10 @@
+# Configuration A - baseline (cahier des charges §6.2)
+chunk_size: 450
+chunk_overlap: 50
+top_k: 3
+prompt_style: simple
+min_score: 0.35
+index_dir: data/index/A
+# Identical model in both variants; override with EKI_LLM_MODEL / EKI_EMBEDDING_MODEL if needed.
+llm_model: "ollama:qwen2.5:7b-instruct"
+embedding_model: "ollama:bge-m3"

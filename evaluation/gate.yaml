@@ -1,0 +1,15 @@
+# Quality gate (cahier des charges §6.4). Thresholds are proposals, to revise after the first baseline.
+thresholds:                 # minimum values (mean over the sourceable questions)
+  faithfulness: 0.70
+  answer_relevancy: 0.60
+  citation_accuracy: 0.90   # valid citations on sourceable cases (deterministic check)
+
+maximums:                   # values that must not be exceeded
+  acl_leaks: 0              # 0 leak on the forbidden-access cases
+  unit_test_failures: 0
+
+latency:
+  p95_ms_max: 30000
+
+regression:                 # max allowed drop vs the baseline (configuration A)
+  faithfulness: 0.05

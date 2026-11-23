@@ -1,0 +1,103 @@
+"""FAISS vector index: one IndexFlatIP per scope, stored as a read-only snapshot directory.
+
+Layout of an index directory:
+    manifest.json      index_version, embedding model, dims, chunking params, documents per scope
+    <scope>.faiss      FAISS binary (only for scopes that have chunks)
+    <scope>.jsonl      one Chunk per line, same order as the FAISS ids
+"""
+
+import json
+from collections.abc import Sequence
+from pathlib import Path
+from typing import Any
+
+import faiss
+import numpy as np
+
+from eki.domain.models import Chunk, Scope, ScoredChunk
+
+MANIFEST = "manifest.json"
+
+
+class FaissIndex:
+    def __init__(self, dims: int, index_version: str) -> None:
+        self.dims = dims
+        self.index_version = index_version
+        self._indexes: dict[Scope, faiss.IndexFlatIP] = {}
+        self._chunks: dict[Scope, list[Chunk]] = {}
+
+    # -- write --------------------------------------------------------------------------------
+    def add(
+        self, scope: Scope, chunks: Sequence[Chunk], vectors: Sequence[Sequence[float]]
+    ) -> None:
+        if len(chunks) != len(vectors):
+            raise ValueError("chunks and vectors must have the same length")
+        if not chunks:
+            return
+        arr = np.asarray(vectors, dtype=np.float32)
+        if arr.shape[1] != self.dims:
+            raise ValueError(f"vector dims {arr.shape[1]} != index dims {self.dims}")
+        idx = self._indexes.setdefault(scope, faiss.IndexFlatIP(self.dims))
+        idx.add(arr)
+        self._chunks.setdefault(scope, []).extend(chunks)
+
+    def save(self, directory: Path, extra_manifest: dict[str, Any] | None = None) -> Path:
+        directory.mkdir(parents=True, exist_ok=True)
+        for scope, idx in self._indexes.items():
+            faiss.write_index(idx, str(directory / f"{scope.value}.faiss"))
+            with (directory / f"{scope.value}.jsonl").open("w", encoding="utf-8") as f:
+                for c in self._chunks[scope]:
+                    f.write(c.model_dump_json() + "\n")
+        manifest = {
+            "index_version": self.index_version,
+            "dims": self.dims,
+            "chunks_per_scope": {s.value: self.count(s) for s in Scope},
+            **(extra_manifest or {}),
+        }
+        (directory / MANIFEST).write_text(
+            json.dumps(manifest, indent=2, ensure_ascii=False, default=str), encoding="utf-8"
+        )
+        return directory
+
+    # -- read ---------------------------------------------------------------------------------
+    @classmethod
+    def load(cls, directory: Path) -> "FaissIndex":
+        manifest = read_manifest(directory)
+        self = cls(dims=int(manifest["dims"]), index_version=str(manifest["index_version"]))
+        for scope in Scope:
+            fpath = directory / f"{scope.value}.faiss"
+            if not fpath.exists():
+                continue
+            self._indexes[scope] = faiss.read_index(str(fpath))
+            with (directory / f"{scope.value}.jsonl").open(encoding="utf-8") as f:
+                self._chunks[scope] = [
+                    Chunk.model_validate_json(line) for line in f if line.strip()
+                ]
+            if self._indexes[scope].ntotal != len(self._chunks[scope]):
+                raise ValueError(f"index integrity error for scope {scope}: vectors != chunks")
+        return self
+
+    def count(self, scope: Scope) -> int:
+        return self._indexes[scope].ntotal if scope in self._indexes else 0
+
+    def search(self, vector: Sequence[float], scopes: set[Scope], k: int) -> list[ScoredChunk]:
+        """Search only the requested scopes; results from several scopes are merged by score."""
+        if k <= 0:
+            return []
+        q = np.asarray([vector], dtype=np.float32)
+        hits: list[ScoredChunk] = []
+        for scope in scopes:
+            idx = self._indexes.get(scope)
+            if idx is None or idx.ntotal == 0:
+                continue
+            scores, ids = idx.search(q, min(k, idx.ntotal))
+            for score, i in zip(scores[0], ids[0], strict=True):
+                if i < 0:
+                    continue
+                hits.append(ScoredChunk(chunk=self._chunks[scope][int(i)], score=float(score)))
+        hits.sort(key=lambda h: h.score, reverse=True)
+        return hits[:k]
+
+
+def read_manifest(directory: Path) -> dict[str, Any]:
+    return json.loads((directory / MANIFEST).read_text(encoding="utf-8"))

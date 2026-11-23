@@ -1,3 +1,5 @@
+> **Historique** — remplacé le 23/11/2026 par le cahier des charges v2 « Enterprise Knowledge Intelligence » ; voir `docs/ADR-001-cadrage-v2.md` et `docs/TASKS.md`.
+
 # Proposition de projet : Pipeline d'évaluation d'un système RAG dans le cloud
 
 **Module** : Cloud / DevOps / MLOps / DataOps 2026-2027

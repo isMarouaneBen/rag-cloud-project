@@ -1,9 +1,13 @@
-FROM python:3.11-slim
+FROM python:3.13-slim
 
-WORKDIR /work
-COPY pyproject.toml README.md ./
-COPY src ./src
-RUN pip install --no-cache-dir -e .
+WORKDIR /app
+COPY backend/pyproject.toml backend/README.md ./backend/
+COPY backend/eki ./backend/eki
+RUN pip install --no-cache-dir ./backend
 
-ENTRYPOINT ["rageval"]
+# Read-only index snapshot baked into the image (built beforehand with `eki ingest`, §3.2 of the CdC)
+COPY data/index/current ./data/index/current
+ENV EKI_INDEX_DIR=/app/data/index/current
+
+ENTRYPOINT ["eki"]
 CMD ["--help"]
