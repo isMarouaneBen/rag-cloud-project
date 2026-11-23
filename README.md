@@ -9,6 +9,7 @@ benchmark **RAGAS** de deux configurations, **quality gate** CI et déploiement 
 
 - Backlog jour par jour : [`docs/TASKS.md`](docs/TASKS.md)
 - Écarts assumés par rapport au cahier (PydanticAI, Ollama local, hexagonal, pas de MLflow) : [`docs/ADR-001-cadrage-v2.md`](docs/ADR-001-cadrage-v2.md)
+- Déploiement Azure Terraform + Ansible : [`docs/ADR-002-deployment-terraform-ansible.md`](docs/ADR-002-deployment-terraform-ansible.md) et [`infra/README.md`](infra/README.md)
 
 ## Démarrage local
 
@@ -27,6 +28,13 @@ eki ask "Comment me connecter au VPN ?" --role it --config evaluation/configs/A.
 Avec Ollama dans Docker : `docker compose up -d ollama`, puis
 `docker compose exec ollama ollama pull qwen2.5:7b-instruct` et
 `docker compose exec ollama ollama pull bge-m3` pour télécharger les modèles.
+
+## Déploiement Azure
+
+L'infrastructure est décrite dans `infra/` : Terraform (resource group, ACR, Blob `corpus`/`index`,
+Container Apps environment, Azure OpenAI, Key Vault, identités, budget) et Ansible (bootstrap,
+plan, apply, smoke, destroy). Commandes et limites dans [`infra/README.md`](infra/README.md).
+L'API et son Container App ne sont pas encore déployés (J4/J11).
 
 Tests et lint depuis la racine (aucun serveur de modèle nécessaire) :
 `python -m pytest -c backend/pyproject.toml tests -q` et `ruff check backend tests`.
@@ -48,7 +56,7 @@ data/corpus/<scope>/    documents synthétiques par périmètre ; data/index/<ve
 evaluation/             configs A/B, gate.yaml, golden_set.csv (J7), run_eval.py (J7), reports/
 ingestion/              build_index.py (J3)
 frontend/               React/Vite (J6)
-infra/                  scripts Azure CLI (J11)
+infra/                  Terraform + Ansible (Azure OpenAI, Blob, Container Apps) — voir infra/README.md
 tests/                  pytest, LLM et embeddings simulés
 docs/                   ADR, backlog, architecture, proposition initiale (historique)
 ```

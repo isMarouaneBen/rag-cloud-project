@@ -76,9 +76,11 @@ Légende : `[x]` fait · `[ ]` à faire · `[~]` en cours · **M** Marouane · *
 
 ## J11 — Azure Blob + Container Apps + secrets + health check
 
-- [ ] **H** Scripts `infra/` Azure CLI : Blob (corpus), Container Apps Consumption (min 0, max 1), secrets
-- [ ] Adaptateur stockage Blob ; adaptateur embeddings Azure si quota (Plan B sinon)
-- [ ] API accessible sur Azure, `/health` vert
+- [x] **H** IaC Terraform + Ansible (remplace les scripts Azure CLI, voir `docs/ADR-002-deployment-terraform-ansible.md`) : Blob (corpus, index), Container Apps Consumption (min 0, max 1), secrets
+  - [x] Terraform : RG, ACR, Storage Blob, Log Analytics, Container Apps environment, Azure OpenAI (`gpt-4.1-mini` + `text-embedding-3-small`, `germanywestcentral`), Key Vault, identités managées, alertes budget 25/50/75/90/100 USD
+  - [x] Ansible : bootstrap (providers + gate quota OpenAI), plan/apply/smoke/destroy
+  - [ ] Adaptateur stockage Blob ; adaptateur embeddings Azure (1536 dimensions) ; reconstruire l'index
+  - [ ] API accessible sur Azure, `/health` vert
 
 ## J12 — Frontend déployé, monitoring, budget
 
@@ -97,4 +99,5 @@ Légende : `[x]` fait · `[ ]` à faire · `[~]` en cours · **M** Marouane · *
 
 ## Hors périmètre (P2, après remise)
 
-SSO Entra ID, Azure AI Search, hybride BM25 + reranking, upload temps réel, MLflow/Langfuse, Terraform complet.
+SSO Entra ID, Azure AI Search, hybride BM25 + reranking, upload temps réel, MLflow/Langfuse, Terraform backend distant / multi-environnements.
+- [ ] Refactor Terraform storage account vers `azapi` / `allowSharedKeyAccess = false` (limitation provider `azurerm` sur le data plane).

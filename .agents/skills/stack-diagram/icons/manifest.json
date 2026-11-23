@@ -1,0 +1,50 @@
+{
+  "azure": {
+    "source": "azure",
+    "url": "https://arch-center.azureedge.net/icons/Azure_Public_Service_Icons_V25.zip#Azure_Public_Service_Icons/Icons/other/10018-icon-service-Azure-A.svg",
+    "file": "azure.svg",
+    "bytes": 2036
+  },
+  "blob": {
+    "source": "azure",
+    "url": "https://arch-center.azureedge.net/icons/Azure_Public_Service_Icons_V25.zip#Azure_Public_Service_Icons/Icons/storage/10086-icon-service-Storage-Accounts.svg",
+    "file": "blob.svg",
+    "bytes": 1157
+  },
+  "app": {
+    "source": "azure",
+    "url": "https://arch-center.azureedge.net/icons/Azure_Public_Service_Icons_V25.zip#Azure_Public_Service_Icons/Icons/app services/10035-icon-service-App-Services.svg",
+    "file": "app.svg",
+    "bytes": 3078
+  },
+  "vault": {
+    "source": "azure",
+    "url": "https://arch-center.azureedge.net/icons/Azure_Public_Service_Icons_V25.zip#Azure_Public_Service_Icons/Icons/security/10245-icon-service-Key-Vaults.svg",
+    "file": "vault.svg",
+    "bytes": 2231
+  },
+  "openai": {
+    "source": "azure",
+    "url": "https://arch-center.azureedge.net/icons/Azure_Public_Service_Icons_V25.zip#Azure_Public_Service_Icons/Icons/ai + machine learning/03438-icon-service-Azure-OpenAI.svg",
+    "file": "openai.svg",
+    "bytes": 805
+  },
+  "acr": {
+    "source": "azure",
+    "url": "https://arch-center.azureedge.net/icons/Azure_Public_Service_Icons_V25.zip#Azure_Public_Service_Icons/Icons/containers/10105-icon-service-Container-Registries.svg",
+    "file": "acr.svg",
+    "bytes": 2708
+  },
+  "log": {
+    "source": "azure",
+    "url": "https://arch-center.azureedge.net/icons/Azure_Public_Service_Icons_V25.zip#Azure_Public_Service_Icons/Icons/analytics/00009-icon-service-Log-Analytics-Workspaces.svg",
+    "file": "log.svg",
+    "bytes": 1295
+  },
+  "monitor": {
+    "source": "azure",
+    "url": "https://arch-center.azureedge.net/icons/Azure_Public_Service_Icons_V25.zip#Azure_Public_Service_Icons/Icons/management + governance/00001-icon-service-Monitor.svg",
+    "file": "monitor.svg",
+    "bytes": 1934
+  }
+}

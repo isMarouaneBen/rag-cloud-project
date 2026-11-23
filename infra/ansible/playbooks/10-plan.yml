@@ -1,0 +1,66 @@
+---
+- name: Terraform plan (read-only against Azure)
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Load Azure context
+      ansible.builtin.import_tasks: ../tasks/azure-context.yml
+
+    - name: Ensure the generated directory exists
+      ansible.builtin.file:
+        path: "{{ generated_dir }}"
+        state: directory
+        mode: "0755"
+
+    - name: Terraform init
+      ansible.builtin.command:
+        cmd: terraform init -input=false
+      args:
+        chdir: "{{ terraform_dir }}"
+      environment: "{{ terraform_env }}"
+      register: tf_init
+      changed_when: "'Terraform has been successfully initialized' in tf_init.stdout"
+
+    - name: Terraform format check
+      ansible.builtin.command:
+        cmd: terraform fmt -check -recursive
+      args:
+        chdir: "{{ terraform_dir }}"
+      changed_when: false
+
+    - name: Terraform validate
+      ansible.builtin.command:
+        cmd: terraform validate
+      args:
+        chdir: "{{ terraform_dir }}"
+      changed_when: false
+
+    - name: Terraform plan
+      ansible.builtin.command:
+        cmd: terraform plan -input=false -out=tfplan -no-color
+      args:
+        chdir: "{{ terraform_dir }}"
+      environment: "{{ terraform_env }}"
+      register: tf_plan
+      changed_when: "'No changes.' not in tf_plan.stdout"
+
+    - name: Render the saved plan
+      ansible.builtin.command:
+        cmd: terraform show -no-color tfplan
+      args:
+        chdir: "{{ terraform_dir }}"
+      register: tf_plan_show
+      changed_when: false
+
+    - name: Save the plan for review
+      ansible.builtin.copy:
+        dest: "{{ generated_dir }}/terraform-plan.txt"
+        content: "{{ tf_plan_show.stdout }}\n"
+        mode: "0644"
+
+    - name: Plan summary
+      ansible.builtin.debug:
+        msg:
+          - "Plan saved to {{ generated_dir }}/terraform-plan.txt"
+          - "No Azure resource was created. Review the plan, then run:"
+          - "ansible-playbook playbooks/20-apply.yml -e confirm_apply=true"

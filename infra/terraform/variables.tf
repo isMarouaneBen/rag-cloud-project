@@ -1,0 +1,136 @@
+variable "subscription_id" {
+  description = "Azure subscription ID. When null, the provider uses ARM_SUBSCRIPTION_ID / the az CLI context."
+  type        = string
+  default     = null
+}
+
+variable "project" {
+  description = "Short project prefix used in resource names."
+  type        = string
+  default     = "eki"
+
+  validation {
+    condition     = can(regex("^[a-z][a-z0-9]{1,7}$", var.project))
+    error_message = "project must be 2-8 lowercase alphanumeric characters, starting with a letter."
+  }
+}
+
+variable "environment" {
+  description = "Deployment environment tag."
+  type        = string
+  default     = "dev"
+}
+
+variable "location" {
+  description = "Azure region. Germany West Central is allowed by the subscription policy and was verified for Azure OpenAI quota."
+  type        = string
+  default     = "germanywestcentral"
+}
+
+variable "owner" {
+  description = "Owner tag."
+  type        = string
+  default     = "student"
+}
+
+variable "expires_on" {
+  description = "Expiry date tag for the student project."
+  type        = string
+  default     = "2026-12-06"
+}
+
+variable "operator_object_id" {
+  description = "Entra ID object id of the human operator. When set, the operator gets Blob contributor, Key Vault secrets officer and OpenAI user roles. Set by Ansible."
+  type        = string
+  default     = null
+}
+
+variable "budget_amount_usd" {
+  description = "Monthly budget tracked on the resource group, in USD."
+  type        = number
+  default     = 100
+}
+
+variable "budget_start_date" {
+  description = "Budget start date (first day of a month, RFC3339)."
+  type        = string
+  default     = "2026-11-01T00:00:00Z"
+}
+
+variable "budget_end_date" {
+  description = "Budget end date (RFC3339)."
+  type        = string
+  default     = "2027-11-01T00:00:00Z"
+}
+
+variable "budget_contact_emails" {
+  description = "Email addresses notified at 25/50/75/90/100% of the budget. Set by Ansible from the signed-in account."
+  type        = list(string)
+  default     = []
+}
+
+variable "openai_chat_model" {
+  description = "Azure OpenAI chat model name. gpt-4.1-mini is the chat model with quota in the allowed regions."
+  type        = string
+  default     = "gpt-4.1-mini"
+}
+
+variable "openai_chat_version" {
+  description = "Azure OpenAI chat model version."
+  type        = string
+  default     = "2025-04-14"
+}
+
+variable "openai_chat_sku" {
+  description = "Azure OpenAI chat deployment SKU. GlobalStandard is the only chat SKU with quota on this subscription."
+  type        = string
+  default     = "GlobalStandard"
+}
+
+variable "openai_chat_capacity" {
+  description = "Chat deployment capacity in thousands of tokens per minute."
+  type        = number
+  default     = 50
+}
+
+variable "openai_embedding_model" {
+  description = "Azure OpenAI embeddings model name."
+  type        = string
+  default     = "text-embedding-3-small"
+}
+
+variable "openai_embedding_version" {
+  description = "Azure OpenAI embeddings model version."
+  type        = string
+  default     = "1"
+}
+
+variable "openai_embedding_sku" {
+  description = "Azure OpenAI embeddings deployment SKU. GlobalStandard matches the chat SKU; DataZoneStandard is also available for embeddings in Germany West Central."
+  type        = string
+  default     = "GlobalStandard"
+}
+
+variable "openai_embedding_capacity" {
+  description = "Embeddings deployment capacity in thousands of tokens per minute."
+  type        = number
+  default     = 120
+}
+
+variable "log_retention_days" {
+  description = "Log Analytics retention in days."
+  type        = number
+  default     = 30
+}
+
+variable "log_daily_quota_gb" {
+  description = "Daily Log Analytics ingestion cap, protecting the student budget."
+  type        = number
+  default     = 1
+}
+
+variable "enable_diagnostics" {
+  description = "Send audit logs and metrics to Log Analytics."
+  type        = bool
+  default     = true
+}

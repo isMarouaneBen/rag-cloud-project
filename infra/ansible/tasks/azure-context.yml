@@ -1,0 +1,27 @@
+---
+- name: Read Azure account context
+  ansible.builtin.command:
+    cmd: az account show --query '{id:id,tenant:tenantId,user:user.name}' -o json
+  register: azure_account
+  changed_when: false
+
+- name: Parse Azure account context
+  ansible.builtin.set_fact:
+    azure_context: "{{ azure_account.stdout | from_json }}"
+
+- name: Resolve signed-in operator object id (optional)
+  ansible.builtin.command:
+    cmd: az ad signed-in-user show --query id -o tsv
+  register: azure_operator
+  changed_when: false
+  failed_when: false
+
+- name: Build Terraform environment (no secrets)
+  ansible.builtin.set_fact:
+    terraform_env:
+      ARM_SUBSCRIPTION_ID: "{{ azure_context.id }}"
+      TF_VAR_subscription_id: "{{ azure_context.id }}"
+      TF_VAR_budget_contact_emails: "{{ [azure_context.user] | to_json }}"
+      TF_VAR_budget_start_date: "{{ budget_start_date }}"
+      TF_VAR_budget_end_date: "{{ budget_end_date }}"
+      TF_VAR_operator_object_id: "{{ azure_operator.stdout | trim if azure_operator.rc | default(1) == 0 else '' }}"

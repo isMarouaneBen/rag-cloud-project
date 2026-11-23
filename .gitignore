@@ -23,6 +23,17 @@ evaluation/reports/**/cache/
 frontend/node_modules/
 frontend/dist/
 
+# Infrastructure (Terraform + Ansible)
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan
+crash.log
+infra/terraform/terraform.tfvars
+infra/ansible/.venv/
+infra/generated/
+
 # IDE / OS
 .vscode/
 .idea/

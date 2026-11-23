@@ -1,0 +1,90 @@
+---
+- name: Azure prerequisites and Azure OpenAI capacity gate
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Load Azure context
+      ansible.builtin.import_tasks: ../tasks/azure-context.yml
+
+    - name: Ensure the generated directory exists
+      ansible.builtin.file:
+        path: "{{ generated_dir }}"
+        state: directory
+        mode: "0755"
+
+    - name: Check resource provider registration
+      ansible.builtin.command:
+        cmd: az provider show --namespace {{ item }} --query registrationState -o tsv
+      loop: "{{ required_providers }}"
+      register: provider_states
+      changed_when: false
+
+    - name: Register missing resource providers (free, account-level)
+      ansible.builtin.command:
+        cmd: az provider register --namespace {{ item.item }} --wait
+      loop: "{{ provider_states.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+      when: item.stdout | trim != "Registered"
+      changed_when: true
+
+    - name: Re-check every resource provider
+      ansible.builtin.command:
+        cmd: az provider show --namespace {{ item }} --query registrationState -o tsv
+      loop: "{{ required_providers }}"
+      register: provider_states_after
+      changed_when: false
+
+    - name: Assert every resource provider is registered
+      ansible.builtin.assert:
+        that:
+          - provider_states_after.results | map(attribute='stdout') | map('trim') | unique | list == ['Registered']
+        fail_msg: >-
+          At least one Azure resource provider is not registered:
+          {{ provider_states_after.results | map(attribute='item') | zip(provider_states_after.results | map(attribute='stdout')) | list }}
+
+    - name: Read chat quota in the target region
+      ansible.builtin.command:
+        cmd: >-
+          az cognitiveservices usage list --location {{ location }}
+          --query "[?name.value=='{{ openai_chat_quota_name }}'].limit | [0]" -o tsv
+      register: chat_quota
+      changed_when: false
+
+    - name: Read embeddings quota in the target region
+      ansible.builtin.command:
+        cmd: >-
+          az cognitiveservices usage list --location {{ location }}
+          --query "[?name.value=='{{ openai_embedding_quota_name }}'].limit | [0]" -o tsv
+      register: embedding_quota
+      changed_when: false
+
+    - name: Enforce the "Azure OpenAI mandatory" gate (ADR-002)
+      ansible.builtin.assert:
+        that:
+          - (chat_quota.stdout | trim | float(0)) > 0
+          - (embedding_quota.stdout | trim | float(0)) > 0
+        fail_msg: >-
+          Azure OpenAI quota is not available in {{ location }}.
+          chat={{ chat_quota.stdout | trim }} ({{ openai_chat_quota_name }}),
+          embeddings={{ embedding_quota.stdout | trim }} ({{ openai_embedding_quota_name }}).
+          Per ADR-002 the deployment stops here; do not create billable resources.
+        success_msg: >-
+          Azure OpenAI quota is available in {{ location }}:
+          chat={{ chat_quota.stdout | trim }}k TPM, embeddings={{ embedding_quota.stdout | trim }}k TPM.
+
+    - name: Save the Azure context (no secrets)
+      ansible.builtin.copy:
+        dest: "{{ generated_dir }}/azure-context.json"
+        content: "{{ azure_context | combine({'location': location}) | to_nice_json }}\n"
+        mode: "0644"
+
+    - name: Bootstrap summary
+      ansible.builtin.debug:
+        msg:
+          - "Subscription: {{ azure_context.id }} ({{ azure_context.user }})"
+          - "Region: {{ location }}"
+          - "Chat quota: {{ chat_quota.stdout | trim }}k TPM ({{ openai_chat_quota_name }})"
+          - "Embeddings quota: {{ embedding_quota.stdout | trim }}k TPM ({{ openai_embedding_quota_name }})"
+          - "Providers registered: {{ required_providers | join(', ') }}"
+          - "Next: ansible-playbook playbooks/10-plan.yml"

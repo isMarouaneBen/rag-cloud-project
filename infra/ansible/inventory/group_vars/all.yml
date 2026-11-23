@@ -1,0 +1,41 @@
+---
+# Azure context. The subscription is read from the signed-in az CLI session;
+# nothing here is secret.
+project: eki
+location: germanywestcentral
+resource_group: rg-eki
+
+terraform_dir: "{{ playbook_dir }}/../../terraform"
+generated_dir: "{{ playbook_dir }}/../../generated"
+
+# Budget guardrails (25/50/75/90/100% of 100 USD).
+budget_amount_usd: 100
+budget_start_date: "2026-11-01T00:00:00Z"
+budget_end_date: "2027-11-01T00:00:00Z"
+
+# These providers must be registered before Terraform can create resources.
+required_providers:
+  - Microsoft.App
+  - Microsoft.ContainerRegistry
+  - Microsoft.OperationalInsights
+  - Microsoft.CognitiveServices
+  - Microsoft.KeyVault
+  - Microsoft.Insights
+
+# Azure OpenAI deployment choices, verified against this subscription in
+# germanywestcentral. The subscription policy allows only denmarkeast,
+# austriaeast, switzerlandnorth, germanywestcentral and italynorth; the first
+# two do not expose the Azure OpenAI API.
+# - gpt-4.1-mini GlobalStandard: 200k TPM quota (gpt-4o-mini has 0 here)
+# - text-embedding-3-small GlobalStandard: 1M TPM quota
+openai_chat_model: gpt-4.1-mini
+openai_chat_version: "2025-04-14"
+openai_chat_sku: GlobalStandard
+openai_chat_capacity: 50
+openai_chat_quota_name: OpenAI.GlobalStandard.gpt4.1-mini
+
+openai_embedding_model: text-embedding-3-small
+openai_embedding_version: "1"
+openai_embedding_sku: GlobalStandard
+openai_embedding_capacity: 120
+openai_embedding_quota_name: OpenAI.GlobalStandard.text-embedding-3-small

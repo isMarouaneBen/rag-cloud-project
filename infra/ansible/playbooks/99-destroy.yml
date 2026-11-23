@@ -1,0 +1,53 @@
+---
+- name: Destroy every Terraform-managed Azure resource
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Require explicit confirmation
+      ansible.builtin.assert:
+        that:
+          - confirm_destroy | default(false) | bool
+        fail_msg: >-
+          Refusing to destroy. This deletes the Blob corpus/index, ACR, Container Apps
+          environment, Azure OpenAI deployments and Key Vault. Re-run with
+          -e confirm_destroy=true
+
+    - name: Load Azure context
+      ansible.builtin.import_tasks: ../tasks/azure-context.yml
+
+    - name: Ensure the generated directory exists
+      ansible.builtin.file:
+        path: "{{ generated_dir }}"
+        state: directory
+        mode: "0755"
+
+    - name: Terraform init
+      ansible.builtin.command:
+        cmd: terraform init -input=false
+      args:
+        chdir: "{{ terraform_dir }}"
+      environment: "{{ terraform_env }}"
+      register: tf_init
+      changed_when: "'Terraform has been successfully initialized' in tf_init.stdout"
+
+    - name: Terraform destroy
+      ansible.builtin.command:
+        cmd: terraform destroy -input=false -auto-approve -no-color
+      args:
+        chdir: "{{ terraform_dir }}"
+      environment: "{{ terraform_env }}"
+      register: tf_destroy
+      changed_when: "'Destroy complete!' in tf_destroy.stdout"
+
+    - name: Save destroy output
+      ansible.builtin.copy:
+        dest: "{{ generated_dir }}/terraform-destroy.txt"
+        content: "{{ tf_destroy.stdout }}\n"
+        mode: "0644"
+
+    - name: Destroy summary
+      ansible.builtin.debug:
+        msg:
+          - "Terraform destroy finished."
+          - "The local state is now empty; the resource group should be gone."
+          - "Check the Azure portal / az group list before closing the project."

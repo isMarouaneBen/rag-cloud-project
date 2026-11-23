@@ -1,0 +1,13 @@
+# Copy to terraform.tfvars (gitignored) if you prefer file-based values.
+# Ansible passes these values through TF_VAR_* environment variables, so a
+# manual `terraform plan` can also rely on the az CLI context and defaults.
+
+project     = "eki"
+environment = "dev"
+location    = "germanywestcentral"
+owner       = "student"
+expires_on  = "2026-12-06"
+
+budget_amount_usd = 100
+# budget_contact_emails = ["you@example.com"]
+# operator_object_id    = "<your-entra-object-id>"

@@ -1,0 +1,189 @@
+---
+- name: Smoke-test the Azure infrastructure
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Load Azure context
+      ansible.builtin.import_tasks: ../tasks/azure-context.yml
+
+    - name: Read Terraform outputs
+      ansible.builtin.command:
+        cmd: terraform output -json
+      args:
+        chdir: "{{ terraform_dir }}"
+      environment: "{{ terraform_env }}"
+      register: tf_outputs
+      changed_when: false
+
+    - name: Parse Terraform outputs
+      ansible.builtin.set_fact:
+        out: "{{ tf_outputs.stdout | from_json }}"
+
+    - name: Check resource group
+      ansible.builtin.command:
+        cmd: az group show --name {{ out.resource_group_name.value }} --query id -o tsv
+      changed_when: false
+
+    - name: Check container registry
+      ansible.builtin.command:
+        cmd: >-
+          az acr show --name {{ out.acr_name.value }}
+          --resource-group {{ out.resource_group_name.value }} --query id -o tsv
+      changed_when: false
+
+    - name: Check storage account
+      ansible.builtin.command:
+        cmd: >-
+          az storage account show --name {{ out.storage_account_name.value }}
+          --resource-group {{ out.resource_group_name.value }} --query id -o tsv
+      changed_when: false
+
+    - name: List Blob containers (retries while the operator role propagates)
+      ansible.builtin.command:
+        cmd: >-
+          az storage container list --account-name {{ out.storage_account_name.value }}
+          --auth-mode login --query "[].name" -o json
+      register: blob_containers
+      changed_when: false
+      failed_when: false
+      retries: 18
+      delay: 10
+      until: blob_containers.rc == 0
+
+    - name: Assert the knowledge base containers exist
+      ansible.builtin.assert:
+        that:
+          - blob_containers.rc == 0
+          - out.corpus_container.value in (blob_containers.stdout | from_json)
+          - out.index_container.value in (blob_containers.stdout | from_json)
+        fail_msg: >-
+          Blob containers could not be verified (rc={{ blob_containers.rc }}).
+          The operator must have Storage Blob Data Contributor on the account.
+
+    - name: Check Azure OpenAI account
+      ansible.builtin.command:
+        cmd: >-
+          az cognitiveservices account show --name {{ out.openai_account_name.value }}
+          --resource-group {{ out.resource_group_name.value }} --query id -o tsv
+      changed_when: false
+
+    - name: List Azure OpenAI deployments
+      ansible.builtin.command:
+        cmd: >-
+          az cognitiveservices account deployment list
+          --name {{ out.openai_account_name.value }}
+          --resource-group {{ out.resource_group_name.value }}
+          --query "[].name" -o json
+      register: deployments
+      changed_when: false
+
+    - name: Assert chat and embeddings deployments exist
+      ansible.builtin.assert:
+        that:
+          - out.openai_chat_deployment.value in (deployments.stdout | from_json)
+          - out.openai_embedding_deployment.value in (deployments.stdout | from_json)
+
+    - name: Check Container Apps environment
+      ansible.builtin.command:
+        cmd: >-
+          az containerapp env show --name {{ out.container_apps_environment_name.value }}
+          --resource-group {{ out.resource_group_name.value }} --query id -o tsv
+      changed_when: false
+
+    - name: Check Key Vault
+      ansible.builtin.command:
+        cmd: >-
+          az keyvault show --name {{ out.key_vault_name.value }}
+          --query id -o tsv
+      changed_when: false
+
+    - name: Check budget
+      ansible.builtin.command:
+        cmd: >-
+          az consumption budget list --resource-group {{ out.resource_group_name.value }}
+          --query "[?name=='{{ out.budget_name.value }}'].name | [0]" -o tsv
+      register: budget
+      changed_when: false
+
+    - name: Assert the budget exists
+      ansible.builtin.assert:
+        that:
+          - budget.stdout | trim == out.budget_name.value
+
+    - name: Get a Cognitive Services data-plane token
+      ansible.builtin.command:
+        cmd: >-
+          az account get-access-token --resource https://cognitiveservices.azure.com
+          --query accessToken -o tsv
+      register: cognitive_token
+      changed_when: false
+      no_log: true
+
+    - name: Call the chat deployment with the operator identity
+      ansible.builtin.uri:
+        url: >-
+          {{ out.openai_endpoint.value | regex_replace('/$', '') }}/openai/deployments/{{
+          out.openai_chat_deployment.value }}/chat/completions?api-version=2024-10-21
+        method: POST
+        headers:
+          Authorization: "Bearer {{ cognitive_token.stdout | trim }}"
+          Content-Type: application/json
+        body_format: json
+        body:
+          messages:
+            - role: user
+              content: "Réponds uniquement par OK."
+          max_tokens: 5
+      register: chat_probe
+      changed_when: false
+      failed_when: false
+      retries: 18
+      delay: 10
+      until: chat_probe.status | default(0) == 200
+      no_log: true
+
+    - name: Assert the chat deployment answers
+      ansible.builtin.assert:
+        that:
+          - chat_probe.status | default(0) == 200
+        fail_msg: >-
+          Chat deployment did not answer (status={{ chat_probe.status | default('no response') }}).
+
+    - name: Call the embeddings deployment with the operator identity
+      ansible.builtin.uri:
+        url: >-
+          {{ out.openai_endpoint.value | regex_replace('/$', '') }}/openai/deployments/{{
+          out.openai_embedding_deployment.value }}/embeddings?api-version=2024-10-21
+        method: POST
+        headers:
+          Authorization: "Bearer {{ cognitive_token.stdout | trim }}"
+          Content-Type: application/json
+        body_format: json
+        body:
+          input:
+            - ping
+      register: embedding_probe
+      changed_when: false
+      failed_when: false
+      retries: 18
+      delay: 10
+      until: embedding_probe.status | default(0) == 200
+      no_log: true
+
+    - name: Assert the embeddings deployment answers
+      ansible.builtin.assert:
+        that:
+          - embedding_probe.status | default(0) == 200
+        fail_msg: >-
+          Embeddings deployment did not answer
+          (status={{ embedding_probe.status | default('no response') }}).
+
+    - name: Smoke summary
+      ansible.builtin.debug:
+        msg:
+          - "Resource group: {{ out.resource_group_name.value }} ({{ out.location.value }})"
+          - "Blob containers: {{ out.corpus_container.value }}, {{ out.index_container.value }}"
+          - "Azure OpenAI: {{ out.openai_account_name.value }} (chat + embeddings answered)"
+          - "Container Apps environment: {{ out.container_apps_environment_name.value }}"
+          - "Key Vault: {{ out.key_vault_name.value }}"
+          - "Budget: {{ out.budget_name.value }} ({{ budget_amount_usd }} USD/month)"
