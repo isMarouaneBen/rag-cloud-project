@@ -20,7 +20,7 @@ ABSTAIN_MESSAGE = (
     "Essayez de reformuler votre question ou de préciser le document concerné."
 )
 
-_CITE = re.compile(r"\[\s*([A-Za-z0-9_-]+)\s*\|\s*([^\]]+?)\s*\]")
+_CITE = re.compile(r"\[\s*([^\[\]|]+?)\s*\|\s*([^\]]+?)\s*\]")
 
 SYSTEM_PROMPTS = {
     "simple": (
@@ -55,11 +55,10 @@ def build_user_prompt(question: str, hits: list[ScoredChunk]) -> str:
 def parse_citations(text: str, hits: list[ScoredChunk]) -> tuple[str, list[Citation]]:
     """Extract [doc_id | section] tags, keep only those matching a retrieved chunk."""
     by_key = {(h.chunk.doc_id, h.chunk.page_or_section.lower()): h.chunk for h in hits}
-    by_doc = {h.chunk.doc_id: h.chunk for h in hits}
     citations: list[Citation] = []
     seen: set[tuple[str, str]] = set()
     for doc_id, section in _CITE.findall(text):
-        chunk = by_key.get((doc_id, section.strip().lower())) or by_doc.get(doc_id)
+        chunk = by_key.get((doc_id.strip(), section.strip().lower()))
         if chunk is None:
             continue
         key = (chunk.doc_id, chunk.page_or_section)

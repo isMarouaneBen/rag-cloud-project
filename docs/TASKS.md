@@ -11,8 +11,9 @@ Légende : `[x]` fait · `[ ]` à faire · `[~]` en cours · **M** Marouane · *
 - [x] Modèles de données §4.1 / §5.3 (`backend/eki/domain/models.py`), ports, ACL par rôle, chunking, quality gate
 - [x] Adaptateur LLM PydanticAI agnostique (`ollama:` / `azure:` / `openai:` / `test:`), embeddings Ollama + faux embedder de test
 - [x] Index FAISS par périmètre + manifest, parseurs md/txt/pdf, services ingestion / retrieval / QA, CLI `eki`
-- [x] 27 tests unitaires verts sans serveur de modèle ; CI GitHub Actions (ruff + pytest, Python 3.13)
+- [x] 65 tests unitaires verts sans serveur de modèle ; CI GitHub Actions (ruff + pytest, Python 3.13)
 - [x] Configs A/B (`evaluation/configs/`) et `evaluation/gate.yaml` avec les seuils §6.4
+- [x] Corrections J1 : priorité des variables d'environnement, validation des paramètres, gate refusant les métriques absentes/non finies, snapshots sans anciens périmètres, citations vérifiées par document et section
 - [ ] **H / M** Portail Azure : type d'abonnement, crédit restant, date d'expiration, région, modèles Foundry déployables (chat + embeddings) → consigner dans `docs/ADR-001` §Plan B
 - [ ] **H / M** Créer le Resource Group unique (tags `project=eki`, `owner=student`, `expires=J14`) + alertes budget 25/50/75/90/100 USD
 - [ ] **A** Choisir le nom de l'entreprise fictive et la liste des ~35 documents (12 RH, 12 IT, 10 public) → `data/corpus/README.md`

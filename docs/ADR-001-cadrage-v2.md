@@ -30,7 +30,9 @@ points où nous nous écartons volontairement du cahier, et pourquoi.
    (adaptateur embeddings Azure à écrire en J11, ~50 lignes, même port).
 3. **Si seul le chat est disponible** (Fallback B) : embeddings bge-m3 calculés localement lors de
    l'ingestion, index empaqueté dans l'image ; la requête à l'exécution nécessite un embedder dans le
-   conteneur → utiliser un modèle ONNX CPU léger ou un endpoint embeddings séparé. À trancher en J11.
+   conteneur → utiliser le même modèle via un endpoint embeddings séparé, ou reconstruire tout
+   l'index avec le modèle ONNX CPU retenu pour les requêtes. Des dimensions identiques ne suffisent
+   pas à rendre deux modèles compatibles. À trancher en J11.
 4. **Si aucun modèle Azure** (Fallback C, **notre situation par défaut**) : génération et embeddings
    via Ollama en local pour la démo ; sur Azure, l'API, les documents Blob, les logs et les tests ACL
    restent déployés ; le rapport indique honnêtement que la génération n'est pas cloud.

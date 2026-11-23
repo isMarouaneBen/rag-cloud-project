@@ -32,6 +32,8 @@ class FaissIndex:
     ) -> None:
         if len(chunks) != len(vectors):
             raise ValueError("chunks and vectors must have the same length")
+        if any(c.scope != scope for c in chunks):
+            raise ValueError(f"chunk scope does not match index scope {scope}")
         if not chunks:
             return
         arr = np.asarray(vectors, dtype=np.float32)
@@ -43,6 +45,10 @@ class FaissIndex:
 
     def save(self, directory: Path, extra_manifest: dict[str, Any] | None = None) -> Path:
         directory.mkdir(parents=True, exist_ok=True)
+        for scope in Scope:
+            if scope not in self._indexes:
+                (directory / f"{scope.value}.faiss").unlink(missing_ok=True)
+                (directory / f"{scope.value}.jsonl").unlink(missing_ok=True)
         for scope, idx in self._indexes.items():
             faiss.write_index(idx, str(directory / f"{scope.value}.faiss"))
             with (directory / f"{scope.value}.jsonl").open("w", encoding="utf-8") as f:
@@ -65,16 +71,21 @@ class FaissIndex:
         manifest = read_manifest(directory)
         self = cls(dims=int(manifest["dims"]), index_version=str(manifest["index_version"]))
         for scope in Scope:
-            fpath = directory / f"{scope.value}.faiss"
-            if not fpath.exists():
+            expected = manifest["chunks_per_scope"][scope.value]
+            if expected == 0:
                 continue
+            fpath = directory / f"{scope.value}.faiss"
             self._indexes[scope] = faiss.read_index(str(fpath))
             with (directory / f"{scope.value}.jsonl").open(encoding="utf-8") as f:
                 self._chunks[scope] = [
                     Chunk.model_validate_json(line) for line in f if line.strip()
                 ]
-            if self._indexes[scope].ntotal != len(self._chunks[scope]):
-                raise ValueError(f"index integrity error for scope {scope}: vectors != chunks")
+            if not (self._indexes[scope].ntotal == len(self._chunks[scope]) == expected):
+                raise ValueError(f"index integrity error for scope {scope}: count mismatch")
+            if self._indexes[scope].d != self.dims:
+                raise ValueError(f"index integrity error for scope {scope}: dimension mismatch")
+            if any(c.scope != scope for c in self._chunks[scope]):
+                raise ValueError(f"index integrity error for scope {scope}: scope mismatch")
         return self
 
     def count(self, scope: Scope) -> int:

@@ -1,7 +1,12 @@
+import pytest
 from eki.domain.gate import check_gate
 
 GATE = {
-    "thresholds": {"faithfulness": 0.70, "answer_relevancy": 0.70, "citation_accuracy": 0.90},
+    "thresholds": {
+        "faithfulness": 0.70,
+        "answer_relevancy": 0.70,
+        "citation_accuracy": 0.90,
+    },
     "maximums": {"acl_leaks": 0},
     "latency": {"p95_ms_max": 30000},
     "regression": {"faithfulness": 0.05},
@@ -31,7 +36,12 @@ def test_gate_fails_on_any_acl_leak():
 
 
 def test_gate_reports_missing_metric_and_latency():
-    bad = {"faithfulness": 0.9, "answer_relevancy": 0.9, "acl_leaks": 0, "latency_p95_ms": 60000}
+    bad = {
+        "faithfulness": 0.9,
+        "answer_relevancy": 0.9,
+        "acl_leaks": 0,
+        "latency_p95_ms": 60000,
+    }
     violations = check_gate(bad, GATE)
     assert any("citation_accuracy: missing" in v for v in violations)
     assert any("latency_p95_ms" in v for v in violations)
@@ -46,3 +56,29 @@ def test_gate_detects_regression_vs_baseline():
 def test_gate_tolerates_small_regression():
     baseline = {**GOOD, "faithfulness": 0.93}
     assert check_gate(GOOD, GATE, baseline) == []
+
+
+@pytest.mark.parametrize("name", ["faithfulness", "acl_leaks", "latency_p95_ms"])
+@pytest.mark.parametrize(
+    "value", [float("nan"), float("inf"), float("-inf"), "0", True, None]
+)
+def test_gate_rejects_invalid_metrics(name, value):
+    assert check_gate({**GOOD, name: value}, GATE)
+
+
+def test_gate_requires_configured_latency():
+    metrics = {k: v for k, v in GOOD.items() if k != "latency_p95_ms"}
+    assert check_gate(metrics, GATE) == ["latency_p95_ms: missing metric"]
+
+
+@pytest.mark.parametrize("baseline", [{}, {"faithfulness": float("nan")}])
+def test_gate_rejects_incomplete_or_invalid_baseline(baseline):
+    assert any("baseline faithfulness" in v for v in check_gate(GOOD, GATE, baseline))
+
+
+def test_gate_rejects_empty_configuration():
+    assert check_gate(GOOD, {})
+
+
+def test_gate_rejects_nonfinite_threshold():
+    assert check_gate(GOOD, {"thresholds": {"faithfulness": float("nan")}})

@@ -12,18 +12,29 @@ benchmark **RAGAS** de deux configurations, **quality gate** CI et déploiement 
 
 ## Démarrage local
 
+Préparer d'abord les documents dans `data/corpus/<scope>/` selon
+[`data/corpus/README.md`](data/corpus/README.md) : le corpus de démonstration est prévu en J2.
+Exécuter les commandes depuis la racine du dépôt.
+
 ```bash
 py -3.13 -m venv .venv && .venv\Scripts\activate        # Linux/macOS : python3.13 -m venv .venv && source .venv/bin/activate
 pip install -e "backend[dev]"
-ollama pull qwen2.5:7b-instruct && ollama pull bge-m3     # ou : docker compose up -d ollama
+ollama pull qwen2.5:7b-instruct && ollama pull bge-m3     # nécessite Ollama en cours d'exécution
 eki ingest --config evaluation/configs/A.yaml             # construit data/index/A à partir de data/corpus
 eki ask "Comment me connecter au VPN ?" --role it --config evaluation/configs/A.yaml
 ```
 
-Tests et lint (aucun serveur de modèle nécessaire) : `cd backend && pytest -q && ruff check .`
+Avec Ollama dans Docker : `docker compose up -d ollama`, puis
+`docker compose exec ollama ollama pull qwen2.5:7b-instruct` et
+`docker compose exec ollama ollama pull bge-m3` pour télécharger les modèles.
+
+Tests et lint depuis la racine (aucun serveur de modèle nécessaire) :
+`python -m pytest -c backend/pyproject.toml tests -q` et `ruff check backend tests`.
 
 Le fournisseur de modèle est une simple chaîne : `EKI_LLM_MODEL=ollama:qwen2.5:7b-instruct` (défaut),
 `azure:<deployment>`, `openai:<model>`. Idem `EKI_EMBEDDING_MODEL=ollama:bge-m3`.
+Priorité de configuration : options CLI > variables `EKI_*` > `.env` > YAML > valeurs par défaut.
+Après un changement de modèle d'embeddings, reconstruire l'index avec ce même modèle.
 
 ## Structure
 

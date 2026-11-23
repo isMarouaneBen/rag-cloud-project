@@ -24,7 +24,9 @@ def test_rh_role_gets_rh_chunk_first(built_index, embedder):
 
 def test_admin_sees_all_scopes(built_index, embedder):
     index, _ = built_index
-    hits = retrieve("vpn congés horaires", Role.ADMIN, embedder=embedder, index=index, k=10)
+    hits = retrieve(
+        "vpn congés horaires", Role.ADMIN, embedder=embedder, index=index, k=10
+    )
     assert {h.chunk.scope for h in hits} == {Scope.PUBLIC, Scope.IT, Scope.RH}
 
 
@@ -44,12 +46,20 @@ async def test_answer_with_valid_citation(built_index, embedder):
     index, _ = built_index
     llm = _llm_returning("22 jours ouvrables [RH-001 | section Congés annuels].")
     ans = await answer_question(
-        CONGES_Q, Role.RH, embedder=embedder, index=index, llm=llm, top_k=3, min_score=0.0
+        CONGES_Q,
+        Role.RH,
+        embedder=embedder,
+        index=index,
+        llm=llm,
+        top_k=3,
+        min_score=0.0,
     )
     assert not ans.abstained
     assert [c.doc_id for c in ans.citations] == ["RH-001"]
     assert ans.citations[0].page_or_section == "section Congés annuels"
-    assert ans.index_version == "vtest" and ans.latency_ms >= 0 and len(ans.trace_id) == 12
+    assert (
+        ans.index_version == "vtest" and ans.latency_ms >= 0 and len(ans.trace_id) == 12
+    )
 
 
 async def test_abstention_when_model_says_so(built_index, embedder):
@@ -71,25 +81,62 @@ async def test_abstention_when_no_evidence_above_min_score(built_index, embedder
     index, _ = built_index
     llm = _llm_returning("should never be called")
     ans = await answer_question(
-        "zzzz qqqq", Role.IT, embedder=embedder, index=index, llm=llm, top_k=3, min_score=0.99
+        "zzzz qqqq",
+        Role.IT,
+        embedder=embedder,
+        index=index,
+        llm=llm,
+        top_k=3,
+        min_score=0.99,
     )
     assert ans.abstained and ans.answer != "should never be called"
 
 
-async def test_hallucinated_citation_is_dropped_and_leads_to_abstention(built_index, embedder):
+async def test_hallucinated_citation_is_dropped_and_leads_to_abstention(
+    built_index, embedder
+):
     index, _ = built_index
     llm = _llm_returning("Réponse inventée [RH-042 | page 9].")
     ans = await answer_question(
-        CONGES_Q, Role.RH, embedder=embedder, index=index, llm=llm, top_k=3, min_score=0.0
+        CONGES_Q,
+        Role.RH,
+        embedder=embedder,
+        index=index,
+        llm=llm,
+        top_k=3,
+        min_score=0.0,
     )
     assert ans.abstained
 
 
-def test_parse_citations_matches_doc_without_exact_section(built_index, embedder):
+def test_parse_citations_rejects_invented_section(built_index, embedder):
     index, _ = built_index
     hits = retrieve(CONGES_Q, Role.RH, embedder=embedder, index=index, k=3)
     _text, cites = parse_citations("x [RH-001 | inconnue] y [RH-001 | inconnue]", hits)
-    assert len(cites) == 1 and cites[0].doc_id == "RH-001"
+    assert cites == []
+
+
+async def test_invented_section_leads_to_abstention(built_index, embedder):
+    index, _ = built_index
+    ans = await answer_question(
+        CONGES_Q,
+        Role.RH,
+        embedder=embedder,
+        index=index,
+        llm=_llm_returning("22 jours [RH-001 | page 999]."),
+        top_k=3,
+        min_score=0.0,
+    )
+    assert ans.abstained and ans.citations == []
+
+
+def test_parse_citations_accepts_dotted_ids_and_deduplicates(built_index, embedder):
+    index, _ = built_index
+    hit = retrieve(CONGES_Q, Role.RH, embedder=embedder, index=index, k=1)[0]
+    hit.chunk.doc_id = "RH-conges.v2"
+    tag = f"[{hit.chunk.doc_id} | {hit.chunk.page_or_section}]"
+    _, cites = parse_citations(f"22 jours {tag} {tag}", [hit])
+    assert len(cites) == 1 and cites[0].doc_id == "RH-conges.v2"
 
 
 def test_build_model_dispatches_on_provider_prefix():
