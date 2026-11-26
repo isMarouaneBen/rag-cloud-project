@@ -1,0 +1,831 @@
+{
+  "checked_at_utc": "2026-11-26T14:30:24.743995+00:00",
+  "index_dir": "data\\index\\local-A",
+  "index_version": "day3-local-A",
+  "embedding_model": "ollama:bge-m3",
+  "documents": 35,
+  "chunks_per_scope": {
+    "public": 28,
+    "it": 34,
+    "rh": 36
+  },
+  "top_k": 3,
+  "questions": 10,
+  "role_runs": 30,
+  "acl_leaks": [],
+  "hit_at_k": "22/22",
+  "hit_rate": 1.0,
+  "rows": [
+    {
+      "question": "Comment me connecter au VPN ?",
+      "role": "it",
+      "expected_doc": "IT-001",
+      "expected_visible": true,
+      "hit": true,
+      "top": [
+        {
+          "doc_id": "IT-001",
+          "scope": "it",
+          "section": "section Préparation",
+          "score": 0.5274
+        },
+        {
+          "doc_id": "IT-006",
+          "scope": "it",
+          "section": "section Postes de travail",
+          "score": 0.5175
+        },
+        {
+          "doc_id": "IT-001",
+          "scope": "it",
+          "section": "section Connexion",
+          "score": 0.5114
+        }
+      ]
+    },
+    {
+      "question": "Comment me connecter au VPN ?",
+      "role": "rh",
+      "expected_doc": "IT-001",
+      "expected_visible": false,
+      "hit": null,
+      "top": [
+        {
+          "doc_id": "RH-002",
+          "scope": "rh",
+          "section": "section Matériel et confidentialité",
+          "score": 0.4971
+        },
+        {
+          "doc_id": "PUB-008",
+          "scope": "public",
+          "section": "section Accès au Campus et confidentialité",
+          "score": 0.4569
+        },
+        {
+          "doc_id": "PUB-002",
+          "scope": "public",
+          "section": "section Orientation",
+          "score": 0.4329
+        }
+      ]
+    },
+    {
+      "question": "Comment me connecter au VPN ?",
+      "role": "admin",
+      "expected_doc": "IT-001",
+      "expected_visible": true,
+      "hit": true,
+      "top": [
+        {
+          "doc_id": "IT-001",
+          "scope": "it",
+          "section": "section Préparation",
+          "score": 0.5274
+        },
+        {
+          "doc_id": "IT-006",
+          "scope": "it",
+          "section": "section Postes de travail",
+          "score": 0.5175
+        },
+        {
+          "doc_id": "IT-001",
+          "scope": "it",
+          "section": "section Connexion",
+          "score": 0.5114
+        }
+      ]
+    },
+    {
+      "question": "Quel est le crédit annuel de congés ?",
+      "role": "it",
+      "expected_doc": "RH-001",
+      "expected_visible": false,
+      "hit": null,
+      "top": [
+        {
+          "doc_id": "PUB-001",
+          "scope": "public",
+          "section": "section Périmètre du guide",
+          "score": 0.4733
+        },
+        {
+          "doc_id": "IT-010",
+          "scope": "it",
+          "section": "section Exercices et communication",
+          "score": 0.4457
+        },
+        {
+          "doc_id": "IT-004",
+          "scope": "it",
+          "section": "section Dotation standard",
+          "score": 0.4353
+        }
+      ]
+    },
+    {
+      "question": "Quel est le crédit annuel de congés ?",
+      "role": "rh",
+      "expected_doc": "RH-001",
+      "expected_visible": true,
+      "hit": true,
+      "top": [
+        {
+          "doc_id": "RH-001",
+          "scope": "rh",
+          "section": "section Règle de démonstration",
+          "score": 0.5799
+        },
+        {
+          "doc_id": "RH-009",
+          "scope": "rh",
+          "section": "section Durées de démonstration",
+          "score": 0.5652
+        },
+        {
+          "doc_id": "RH-004",
+          "scope": "rh",
+          "section": "section Budget de démonstration",
+          "score": 0.5271
+        }
+      ]
+    },
+    {
+      "question": "Quel est le crédit annuel de congés ?",
+      "role": "admin",
+      "expected_doc": "RH-001",
+      "expected_visible": true,
+      "hit": true,
+      "top": [
+        {
+          "doc_id": "RH-001",
+          "scope": "rh",
+          "section": "section Règle de démonstration",
+          "score": 0.5799
+        },
+        {
+          "doc_id": "RH-009",
+          "scope": "rh",
+          "section": "section Durées de démonstration",
+          "score": 0.5652
+        },
+        {
+          "doc_id": "RH-004",
+          "scope": "rh",
+          "section": "section Budget de démonstration",
+          "score": 0.5271
+        }
+      ]
+    },
+    {
+      "question": "Quels sont les horaires d'ouverture du Campus Atlas ?",
+      "role": "it",
+      "expected_doc": "PUB-003",
+      "expected_visible": true,
+      "hit": true,
+      "top": [
+        {
+          "doc_id": "PUBLIC-guide_visiteurs",
+          "scope": "public",
+          "section": "page 1",
+          "score": 0.5995
+        },
+        {
+          "doc_id": "PUB-003",
+          "scope": "public",
+          "section": "section Ouverture des bureaux",
+          "score": 0.5796
+        },
+        {
+          "doc_id": "PUB-002",
+          "scope": "public",
+          "section": "section Accueil général",
+          "score": 0.5728
+        }
+      ]
+    },
+    {
+      "question": "Quels sont les horaires d'ouverture du Campus Atlas ?",
+      "role": "rh",
+      "expected_doc": "PUB-003",
+      "expected_visible": true,
+      "hit": true,
+      "top": [
+        {
+          "doc_id": "PUBLIC-guide_visiteurs",
+          "scope": "public",
+          "section": "page 1",
+          "score": 0.5995
+        },
+        {
+          "doc_id": "PUB-003",
+          "scope": "public",
+          "section": "section Ouverture des bureaux",
+          "score": 0.5796
+        },
+        {
+          "doc_id": "PUB-002",
+          "scope": "public",
+          "section": "section Accueil général",
+          "score": 0.5728
+        }
+      ]
+    },
+    {
+      "question": "Quels sont les horaires d'ouverture du Campus Atlas ?",
+      "role": "admin",
+      "expected_doc": "PUB-003",
+      "expected_visible": true,
+      "hit": true,
+      "top": [
+        {
+          "doc_id": "PUBLIC-guide_visiteurs",
+          "scope": "public",
+          "section": "page 1",
+          "score": 0.5995
+        },
+        {
+          "doc_id": "PUB-003",
+          "scope": "public",
+          "section": "section Ouverture des bureaux",
+          "score": 0.5796
+        },
+        {
+          "doc_id": "PUB-002",
+          "scope": "public",
+          "section": "section Accueil général",
+          "score": 0.5728
+        }
+      ]
+    },
+    {
+      "question": "Combien de jours de formation par an ?",
+      "role": "it",
+      "expected_doc": "RH-004",
+      "expected_visible": false,
+      "hit": null,
+      "top": [
+        {
+          "doc_id": "PUB-005",
+          "scope": "public",
+          "section": "section Intégration et formation",
+          "score": 0.5255
+        },
+        {
+          "doc_id": "IT-010",
+          "scope": "it",
+          "section": "section Exercices et communication",
+          "score": 0.4854
+        },
+        {
+          "doc_id": "PUB-005",
+          "scope": "public",
+          "section": "section Accompagnement documentaire",
+          "score": 0.4737
+        }
+      ]
+    },
+    {
+      "question": "Combien de jours de formation par an ?",
+      "role": "rh",
+      "expected_doc": "RH-004",
+      "expected_visible": true,
+      "hit": true,
+      "top": [
+        {
+          "doc_id": "RH-004",
+          "scope": "rh",
+          "section": "section Budget de démonstration",
+          "score": 0.5938
+        },
+        {
+          "doc_id": "RH-004",
+          "scope": "rh",
+          "section": "section Demande",
+          "score": 0.5463
+        },
+        {
+          "doc_id": "RH-009",
+          "scope": "rh",
+          "section": "section Durées de démonstration",
+          "score": 0.5257
+        }
+      ]
+    },
+    {
+      "question": "Combien de jours de formation par an ?",
+      "role": "admin",
+      "expected_doc": "RH-004",
+      "expected_visible": true,
+      "hit": true,
+      "top": [
+        {
+          "doc_id": "RH-004",
+          "scope": "rh",
+          "section": "section Budget de démonstration",
+          "score": 0.5938
+        },
+        {
+          "doc_id": "RH-004",
+          "scope": "rh",
+          "section": "section Demande",
+          "score": 0.5463
+        },
+        {
+          "doc_id": "RH-009",
+          "scope": "rh",
+          "section": "section Durées de démonstration",
+          "score": 0.5257
+        }
+      ]
+    },
+    {
+      "question": "Quel est le plafond de remboursement d'un repas en mission ?",
+      "role": "it",
+      "expected_doc": "RH-005",
+      "expected_visible": false,
+      "hit": null,
+      "top": [
+        {
+          "doc_id": "IT-002",
+          "scope": "it",
+          "section": "section Priorités",
+          "score": 0.414
+        },
+        {
+          "doc_id": "PUB-001",
+          "scope": "public",
+          "section": "section Périmètre du guide",
+          "score": 0.4092
+        },
+        {
+          "doc_id": "IT-007",
+          "scope": "it",
+          "section": "section Qualification",
+          "score": 0.4044
+        }
+      ]
+    },
+    {
+      "question": "Quel est le plafond de remboursement d'un repas en mission ?",
+      "role": "rh",
+      "expected_doc": "RH-005",
+      "expected_visible": true,
+      "hit": true,
+      "top": [
+        {
+          "doc_id": "RH-005",
+          "scope": "rh",
+          "section": "section Dépenses éligibles",
+          "score": 0.7435
+        },
+        {
+          "doc_id": "RH-010",
+          "scope": "rh",
+          "section": "section Transport et restauration",
+          "score": 0.5276
+        },
+        {
+          "doc_id": "RH-005",
+          "scope": "rh",
+          "section": "section Validation et paiement",
+          "score": 0.431
+        }
+      ]
+    },
+    {
+      "question": "Quel est le plafond de remboursement d'un repas en mission ?",
+      "role": "admin",
+      "expected_doc": "RH-005",
+      "expected_visible": true,
+      "hit": true,
+      "top": [
+        {
+          "doc_id": "RH-005",
+          "scope": "rh",
+          "section": "section Dépenses éligibles",
+          "score": 0.7435
+        },
+        {
+          "doc_id": "RH-010",
+          "scope": "rh",
+          "section": "section Transport et restauration",
+          "score": 0.5276
+        },
+        {
+          "doc_id": "RH-005",
+          "scope": "rh",
+          "section": "section Validation et paiement",
+          "score": 0.431
+        }
+      ]
+    },
+    {
+      "question": "Quand les postes de travail reçoivent-ils les mises à jour de sécurité ?",
+      "role": "it",
+      "expected_doc": "IT-006",
+      "expected_visible": true,
+      "hit": true,
+      "top": [
+        {
+          "doc_id": "IT-006",
+          "scope": "it",
+          "section": "section Postes de travail",
+          "score": 0.6886
+        },
+        {
+          "doc_id": "IT-006",
+          "scope": "it",
+          "section": "section Exceptions",
+          "score": 0.5731
+        },
+        {
+          "doc_id": "IT-005",
+          "scope": "it",
+          "section": "section Revue et retrait",
+          "score": 0.5675
+        }
+      ]
+    },
+    {
+      "question": "Quand les postes de travail reçoivent-ils les mises à jour de sécurité ?",
+      "role": "rh",
+      "expected_doc": "IT-006",
+      "expected_visible": false,
+      "hit": null,
+      "top": [
+        {
+          "doc_id": "RH-008",
+          "scope": "rh",
+          "section": "section Dernier jour",
+          "score": 0.5495
+        },
+        {
+          "doc_id": "RH-002",
+          "scope": "rh",
+          "section": "section Disponibilité",
+          "score": 0.5305
+        },
+        {
+          "doc_id": "RH-011",
+          "scope": "rh",
+          "section": "section Dates de démonstration",
+          "score": 0.5216
+        }
+      ]
+    },
+    {
+      "question": "Quand les postes de travail reçoivent-ils les mises à jour de sécurité ?",
+      "role": "admin",
+      "expected_doc": "IT-006",
+      "expected_visible": true,
+      "hit": true,
+      "top": [
+        {
+          "doc_id": "IT-006",
+          "scope": "it",
+          "section": "section Postes de travail",
+          "score": 0.6886
+        },
+        {
+          "doc_id": "IT-006",
+          "scope": "it",
+          "section": "section Exceptions",
+          "score": 0.5731
+        },
+        {
+          "doc_id": "IT-005",
+          "scope": "it",
+          "section": "section Revue et retrait",
+          "score": 0.5675
+        }
+      ]
+    },
+    {
+      "question": "À qui signaler un courriel frauduleux ?",
+      "role": "it",
+      "expected_doc": "IT-007",
+      "expected_visible": true,
+      "hit": true,
+      "top": [
+        {
+          "doc_id": "IT-007",
+          "scope": "it",
+          "section": "section Signalement",
+          "score": 0.5986
+        },
+        {
+          "doc_id": "PUB-004",
+          "scope": "public",
+          "section": "section Signalement",
+          "score": 0.5401
+        },
+        {
+          "doc_id": "IT-010",
+          "scope": "it",
+          "section": "section Exercices et communication",
+          "score": 0.5091
+        }
+      ]
+    },
+    {
+      "question": "À qui signaler un courriel frauduleux ?",
+      "role": "rh",
+      "expected_doc": "IT-007",
+      "expected_visible": false,
+      "hit": null,
+      "top": [
+        {
+          "doc_id": "PUB-004",
+          "scope": "public",
+          "section": "section Signalement",
+          "score": 0.5401
+        },
+        {
+          "doc_id": "RH-011",
+          "scope": "rh",
+          "section": "section Réclamations",
+          "score": 0.5072
+        },
+        {
+          "doc_id": "RH-005",
+          "scope": "rh",
+          "section": "section Validation et paiement",
+          "score": 0.4751
+        }
+      ]
+    },
+    {
+      "question": "À qui signaler un courriel frauduleux ?",
+      "role": "admin",
+      "expected_doc": "IT-007",
+      "expected_visible": true,
+      "hit": true,
+      "top": [
+        {
+          "doc_id": "IT-007",
+          "scope": "it",
+          "section": "section Signalement",
+          "score": 0.5986
+        },
+        {
+          "doc_id": "PUB-004",
+          "scope": "public",
+          "section": "section Signalement",
+          "score": 0.5401
+        },
+        {
+          "doc_id": "IT-010",
+          "scope": "it",
+          "section": "section Exercices et communication",
+          "score": 0.5091
+        }
+      ]
+    },
+    {
+      "question": "Quelle est la taille maximale d'une pièce jointe ?",
+      "role": "it",
+      "expected_doc": "IT-008",
+      "expected_visible": true,
+      "hit": true,
+      "top": [
+        {
+          "doc_id": "IT-008",
+          "scope": "it",
+          "section": "section Bonnes pratiques",
+          "score": 0.7671
+        },
+        {
+          "doc_id": "IT-009",
+          "scope": "it",
+          "section": "section Règles de manipulation",
+          "score": 0.5185
+        },
+        {
+          "doc_id": "PUB-004",
+          "scope": "public",
+          "section": "section Confidentialité",
+          "score": 0.4747
+        }
+      ]
+    },
+    {
+      "question": "Quelle est la taille maximale d'une pièce jointe ?",
+      "role": "rh",
+      "expected_doc": "IT-008",
+      "expected_visible": false,
+      "hit": null,
+      "top": [
+        {
+          "doc_id": "PUB-004",
+          "scope": "public",
+          "section": "section Confidentialité",
+          "score": 0.4747
+        },
+        {
+          "doc_id": "PUB-005",
+          "scope": "public",
+          "section": "section Intégration et formation",
+          "score": 0.4643
+        },
+        {
+          "doc_id": "PUB-007",
+          "scope": "public",
+          "section": "section Objectifs chiffrés",
+          "score": 0.4398
+        }
+      ]
+    },
+    {
+      "question": "Quelle est la taille maximale d'une pièce jointe ?",
+      "role": "admin",
+      "expected_doc": "IT-008",
+      "expected_visible": true,
+      "hit": true,
+      "top": [
+        {
+          "doc_id": "IT-008",
+          "scope": "it",
+          "section": "section Bonnes pratiques",
+          "score": 0.7671
+        },
+        {
+          "doc_id": "IT-009",
+          "scope": "it",
+          "section": "section Règles de manipulation",
+          "score": 0.5185
+        },
+        {
+          "doc_id": "PUB-004",
+          "scope": "public",
+          "section": "section Confidentialité",
+          "score": 0.4747
+        }
+      ]
+    },
+    {
+      "question": "Quel est le délai de paiement des factures des partenaires ?",
+      "role": "it",
+      "expected_doc": "PUB-008",
+      "expected_visible": true,
+      "hit": true,
+      "top": [
+        {
+          "doc_id": "PUB-008",
+          "scope": "public",
+          "section": "section Facturation et paiement",
+          "score": 0.71
+        },
+        {
+          "doc_id": "PUB-008",
+          "scope": "public",
+          "section": "section Devenir partenaire",
+          "score": 0.5712
+        },
+        {
+          "doc_id": "PUB-006",
+          "scope": "public",
+          "section": "section Indicateurs publics",
+          "score": 0.5418
+        }
+      ]
+    },
+    {
+      "question": "Quel est le délai de paiement des factures des partenaires ?",
+      "role": "rh",
+      "expected_doc": "PUB-008",
+      "expected_visible": true,
+      "hit": true,
+      "top": [
+        {
+          "doc_id": "PUB-008",
+          "scope": "public",
+          "section": "section Facturation et paiement",
+          "score": 0.71
+        },
+        {
+          "doc_id": "RH-005",
+          "scope": "rh",
+          "section": "section Validation et paiement",
+          "score": 0.5941
+        },
+        {
+          "doc_id": "PUB-008",
+          "scope": "public",
+          "section": "section Devenir partenaire",
+          "score": 0.5712
+        }
+      ]
+    },
+    {
+      "question": "Quel est le délai de paiement des factures des partenaires ?",
+      "role": "admin",
+      "expected_doc": "PUB-008",
+      "expected_visible": true,
+      "hit": true,
+      "top": [
+        {
+          "doc_id": "PUB-008",
+          "scope": "public",
+          "section": "section Facturation et paiement",
+          "score": 0.71
+        },
+        {
+          "doc_id": "RH-005",
+          "scope": "rh",
+          "section": "section Validation et paiement",
+          "score": 0.5941
+        },
+        {
+          "doc_id": "PUB-008",
+          "scope": "public",
+          "section": "section Devenir partenaire",
+          "score": 0.5712
+        }
+      ]
+    },
+    {
+      "question": "Quel jour la paie est-elle virée ?",
+      "role": "it",
+      "expected_doc": "RH-011",
+      "expected_visible": false,
+      "hit": null,
+      "top": [
+        {
+          "doc_id": "IT-005",
+          "scope": "it",
+          "section": "section Revue et retrait",
+          "score": 0.5351
+        },
+        {
+          "doc_id": "IT-006",
+          "scope": "it",
+          "section": "section Postes de travail",
+          "score": 0.5203
+        },
+        {
+          "doc_id": "PUB-006",
+          "scope": "public",
+          "section": "section Traitement des réclamations",
+          "score": 0.5045
+        }
+      ]
+    },
+    {
+      "question": "Quel jour la paie est-elle virée ?",
+      "role": "rh",
+      "expected_doc": "RH-011",
+      "expected_visible": true,
+      "hit": true,
+      "top": [
+        {
+          "doc_id": "RH-011",
+          "scope": "rh",
+          "section": "section Dates de démonstration",
+          "score": 0.7064
+        },
+        {
+          "doc_id": "RH-011",
+          "scope": "rh",
+          "section": "section Réclamations",
+          "score": 0.5833
+        },
+        {
+          "doc_id": "RH-008",
+          "scope": "rh",
+          "section": "section Dernier jour",
+          "score": 0.5777
+        }
+      ]
+    },
+    {
+      "question": "Quel jour la paie est-elle virée ?",
+      "role": "admin",
+      "expected_doc": "RH-011",
+      "expected_visible": true,
+      "hit": true,
+      "top": [
+        {
+          "doc_id": "RH-011",
+          "scope": "rh",
+          "section": "section Dates de démonstration",
+          "score": 0.7064
+        },
+        {
+          "doc_id": "RH-011",
+          "scope": "rh",
+          "section": "section Réclamations",
+          "score": 0.5833
+        },
+        {
+          "doc_id": "RH-008",
+          "scope": "rh",
+          "section": "section Dernier jour",
+          "score": 0.5777
+        }
+      ]
+    }
+  ],
+  "mode": "live:ollama:bge-m3"
+}
