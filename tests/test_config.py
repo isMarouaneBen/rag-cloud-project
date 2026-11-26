@@ -24,6 +24,14 @@ def test_settings_precedence(tmp_path, monkeypatch):
         {"prompt_style": "typo"},
         {"chunk_size": 50, "chunk_overlap": 50},
         {"llm_timeout_s": 0},
+        {"top_k": 31},
+        {"retrieval": {"mode": "unknown"}},
+        {"retrieval": {"max_rewrites": 4}},
+        {"retrieval": {"rewrite_timeout_s": float("nan")}},
+        {"retrieval": {"rrf_k": 0}},
+        {"retrieval": {"rerank_candidates": 100}},
+        {"retrieval": {"max_context_chars": 0}},
+        {"retrieval": {"rerank_typo": True}},
     ],
 )
 def test_invalid_settings_fail_before_runtime(values):
@@ -36,3 +44,15 @@ def test_yaml_requires_mapping(tmp_path):
     config.write_text("- not a mapping\n", encoding="utf-8")
     with pytest.raises(ValueError, match="YAML mapping"):
         load_yaml(config)
+
+
+def test_nested_retrieval_environment_overrides_yaml(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    config = tmp_path / "config.yaml"
+    config.write_text(
+        "retrieval:\n  mode: hybrid\n  max_rewrites: 1\n", encoding="utf-8"
+    )
+    monkeypatch.setenv("EKI_RETRIEVAL__REWRITE", "false")
+    settings = settings_from_yaml(config)
+    assert settings.retrieval.mode == "hybrid"
+    assert settings.retrieval.max_rewrites == 1 and settings.retrieval.rewrite is False

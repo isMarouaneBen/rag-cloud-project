@@ -91,13 +91,17 @@ class FaissIndex:
     def count(self, scope: Scope) -> int:
         return self._indexes[scope].ntotal if scope in self._indexes else 0
 
+    def chunks(self, scopes: set[Scope]) -> list[Chunk]:
+        """Export the validated snapshot to build a matching lexical index."""
+        return [c.model_copy(deep=True) for s in sorted(scopes) for c in self._chunks.get(s, [])]
+
     def search(self, vector: Sequence[float], scopes: set[Scope], k: int) -> list[ScoredChunk]:
         """Search only the requested scopes; results from several scopes are merged by score."""
         if k <= 0:
             return []
         q = np.asarray([vector], dtype=np.float32)
         hits: list[ScoredChunk] = []
-        for scope in scopes:
+        for scope in sorted(scopes):
             idx = self._indexes.get(scope)
             if idx is None or idx.ntotal == 0:
                 continue
@@ -106,7 +110,7 @@ class FaissIndex:
                 if i < 0:
                     continue
                 hits.append(ScoredChunk(chunk=self._chunks[scope][int(i)], score=float(score)))
-        hits.sort(key=lambda h: h.score, reverse=True)
+        hits.sort(key=lambda h: (-h.score, h.chunk.chunk_id))
         return hits[:k]
 
 
