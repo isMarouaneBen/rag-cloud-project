@@ -1,0 +1,17 @@
+# Profil fournisseur LOCAL : tout tourne sur Ollama, aucun identifiant cloud.
+#   ollama pull qwen2.5:7b-instruct && ollama pull bge-m3
+# Usage : eki ask "..." --config evaluation/configs/A.yaml --providers evaluation/providers/local.yaml
+llm_model: "ollama:qwen2.5:7b-instruct"
+embedding_model: "ollama:bge-m3"
+ollama_base_url: http://localhost:11434
+llm_timeout_s: 120
+llm_max_retries: 0
+
+# Un modèle local sur CPU/GPU partagé met 20-60 s à charger puis à évaluer un prompt de ~1500
+# caractères : sans ces délais, la première question tombe en « generation_failed » et abstient.
+# Les configurations A/B ne redéfinissent que mode/rewrite/rerank ; ces délais sont fusionnés.
+retrieval:
+  rewrite_timeout_s: 120
+  retrieval_timeout_s: 120
+  rerank_timeout_s: 120
+  generation_timeout_s: 180

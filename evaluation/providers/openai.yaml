@@ -1,0 +1,5 @@
+# Profil fournisseur OPENAI direct. La clé vient de OPENAI_API_KEY, jamais de ce fichier.
+llm_model: "openai:gpt-4o-mini"
+embedding_model: "openai:text-embedding-3-small"
+llm_timeout_s: 30
+llm_max_retries: 1

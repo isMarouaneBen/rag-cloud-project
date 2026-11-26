@@ -1,12 +1,16 @@
 """LLM adapter built on PydanticAI. The provider is selected by a string, nothing else changes.
 
 Model spec: "<provider>:<model>"
-    ollama:qwen2.5:7b-instruct   local Ollama, OpenAI-compatible endpoint (fallback C)
-    azure:<deployment-name>      Azure OpenAI / Foundry (env AZURE_OPENAI_ENDPOINT, _API_KEY)
-    openai:gpt-4o-mini           OpenAI API (needs OPENAI_API_KEY)
+    ollama:qwen2.5:7b-instruct   local Ollama (ollama_base_url)
+    azure:<deployment-name>      Azure OpenAI (AZURE_OPENAI_ENDPOINT + Entra ID, ADR-002)
+    openai:gpt-4o-mini           OpenAI API (OPENAI_API_KEY), or any OpenAI-compatible server
+                                 when openai_base_url is set (vLLM, LM Studio, LiteLLM...)
     test:<anything>              PydanticAI TestModel, no network (unit tests)
+
+The domain only sees LLMPort; which provider answers is chosen in evaluation/providers/*.yaml.
 """
 
+import os
 from dataclasses import dataclass
 
 from pydantic_ai import Agent
@@ -14,8 +18,14 @@ from pydantic_ai.models import Model
 from pydantic_ai.settings import ModelSettings
 
 
-def build_model(spec: str, ollama_base_url: str = "http://localhost:11434") -> Model:
+def build_model(
+    spec: str,
+    ollama_base_url: str = "http://localhost:11434",
+    openai_base_url: str | None = None,
+) -> Model:
     provider, _, name = spec.partition(":")
+    if not name:
+        raise ValueError(f"LLM spec '{spec}' must be '<provider>:<model>'")
     if provider == "ollama":
         from pydantic_ai.models.ollama import OllamaModel
         from pydantic_ai.providers.ollama import OllamaProvider
@@ -25,10 +35,22 @@ def build_model(spec: str, ollama_base_url: str = "http://localhost:11434") -> M
         from pydantic_ai.models.openai import OpenAIChatModel
         from pydantic_ai.providers.azure import AzureProvider
 
-        return OpenAIChatModel(name, provider=AzureProvider())  # endpoint/key from env vars
+        from eki.adapters.azure_openai import build_async_azure_client
+
+        return OpenAIChatModel(
+            name, provider=AzureProvider(openai_client=build_async_azure_client())
+        )
     if provider == "openai":
         from pydantic_ai.models.openai import OpenAIChatModel
 
+        if openai_base_url:
+            from pydantic_ai.providers.openai import OpenAIProvider
+
+            # Local OpenAI-compatible servers ignore the key, but the client requires one.
+            api_key = os.environ.get("OPENAI_API_KEY") or "not-needed"
+            return OpenAIChatModel(
+                name, provider=OpenAIProvider(base_url=openai_base_url, api_key=api_key)
+            )
         return OpenAIChatModel(name)
     if provider == "test":
         from pydantic_ai.models.test import TestModel
@@ -52,14 +74,19 @@ class PydanticAILLM:
         spec: str,
         *,
         ollama_base_url: str = "http://localhost:11434",
+        openai_base_url: str | None = None,
         temperature: float = 0.0,
         timeout_s: float = 30.0,
         max_retries: int = 1,
+        max_tokens: int = 1024,
         model: Model | None = None,
     ) -> "PydanticAILLM":
-        model = model or build_model(spec, ollama_base_url)
+        model = model or build_model(spec, ollama_base_url, openai_base_url)
         settings = ModelSettings(
-            temperature=temperature, timeout=timeout_s, max_retries=max_retries
+            temperature=temperature,
+            timeout=timeout_s,
+            max_retries=max_retries,
+            max_tokens=max_tokens,
         )
         agent: Agent[None, str] = Agent(model, output_type=str, model_settings=settings, retries=0)
         return cls(model_version=spec, _agent=agent)

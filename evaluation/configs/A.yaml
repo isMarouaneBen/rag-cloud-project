@@ -1,10 +1,14 @@
 # Configuration A - baseline (cahier des charges §6.2)
+# Les modèles viennent du profil `providers` (Azure en prod). Pour tester en local sans toucher
+# à ce fichier : --providers evaluation/providers/local.yaml  ou  EKI_PROVIDERS=...
+providers: ../providers/azure.yaml
 chunk_size: 450
 chunk_overlap: 50
 top_k: 3
 prompt_style: simple
 min_score: 0.35
 index_dir: data/index/A
-# Identical model in both variants; override with EKI_LLM_MODEL / EKI_EMBEDDING_MODEL if needed.
-llm_model: "ollama:qwen2.5:7b-instruct"
-embedding_model: "ollama:bge-m3"
+retrieval:
+  mode: dense
+  rewrite: false
+  rerank: false
