@@ -46,3 +46,19 @@ class DocumentParserPort(Protocol):
     def parse(self, path: Path) -> list[tuple[str, str]]:
         """Return (page_or_section, text) pairs in reading order."""
         ...
+
+
+class LexicalIndexPort(Protocol):
+    index_version: str
+
+    def search(self, query: str, scopes: set[Scope], k: int) -> list[ScoredChunk]: ...
+
+
+class QueryRewriterPort(Protocol):
+    async def rewrite(self, question: str, limit: int) -> list[str]: ...
+
+
+class RerankerPort(Protocol):
+    async def rerank(self, question: str, hits: list[ScoredChunk]) -> dict[str, int]:
+        """Return only supplied chunk IDs with relevance grades 0..3."""
+        ...
