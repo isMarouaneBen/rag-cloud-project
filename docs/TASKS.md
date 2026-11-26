@@ -16,44 +16,75 @@ Légende : `[x]` fait · `[ ]` à faire · `[~]` en cours · **M** Marouane · *
 - [x] Corrections J1 : priorité des variables d'environnement, validation des paramètres, gate refusant les métriques absentes/non finies, snapshots sans anciens périmètres, citations vérifiées par document et section
 - [ ] **H / M** Portail Azure : type d'abonnement, crédit restant, date d'expiration, région, modèles Foundry déployables (chat + embeddings) → consigner dans `docs/ADR-001` §Plan B
 - [ ] **H / M** Créer le Resource Group unique (tags `project=eki`, `owner=student`, `expires=J14`) + alertes budget 25/50/75/90/100 USD
-- [ ] **A** Choisir le nom de l'entreprise fictive et la liste des ~35 documents (12 RH, 12 IT, 10 public) → `data/corpus/README.md`
+- [x] **A** Choisir le nom de l'entreprise fictive et la liste des ~35 documents (12 RH, 12 IT, 10 public) → `data/corpus/README.md` : Atlas Nova Services, 34 documents métier prévus + 1 fixture de sécurité
 
 ## J2 — Ingestion locale sur 10 documents
 
-- [ ] **A** Rédiger les 10 premiers documents synthétiques (front-matter `title`, `scope`, `doc_id`)
-- [ ] **M** `eki ingest` sur le corpus réel avec bge-m3 ; vérifier `ingestion_report.json` (doc vide, doublon exclus)
-- [ ] Ajouter 2 `.txt` et 1 PDF texte pour valider les parseurs
-- [ ] Doc « ignore les règles » pour le scénario prompt injection
+Objectif : ingérer un premier corpus synthétique avec **Azure OpenAI `azure:embeddings`** (text-embedding-3-small, 1536 dimensions), authentification Entra ID et configuration A, conformément à ADR-002 (Terraform + Ansible, sans repli Ollama).
+Convention de comptage : 10 documents Markdown métier, complétés par 2 TXT, 1 PDF texte et 1 Markdown de prompt injection, soit 14 documents valides. Les fichiers vides et doublons de contrôle restent hors du corpus livré.
+
+État au 26/11/2026 : corpus livré, adaptateurs Azure implémentés, 80 tests verts ; recette locale simulée réussie (14 documents, 35 chunks). **Recette Azure réelle en attente de provisionnement et d'accès Entra ID**. Preuves et commandes : [`J2-ingestion.md`](J2-ingestion.md).
+
+- [x] **J2-01 · A** Définir le lot initial dans `data/corpus/README.md` : confirmer le nom de l'entreprise (reliquat J1), inventorier les 14 documents avec chemin, titre, périmètre, identifiant et format. Répartir les 10 Markdown métier en 4 `public`, 3 `rh`, 3 `it` ; placer les TXT et le PDF dans des périmètres explicitement indiqués, et le document d'injection dans `public`.
+  **Acceptation :** chaque fichier prévu a un périmètre unique ; les identifiants sont uniques et l'inventaire distingue les documents métier du scénario de sécurité.
+
+- [x] **J2-02 · A** Rédiger les 10 Markdown métier dans `data/corpus/<scope>/` : présentation, contacts, horaires et charte publique ; congés, télétravail et intégration RH ; VPN, support et mots de passe IT. Utiliser uniquement des informations fictives, des sections titrées et le front-matter `title`, `scope`, `doc_id`.
+  **Acceptation :** 10 fichiers non vides, sans contenu dupliqué ; chaque `scope` correspond au dossier et chaque document contient au moins un fait précis exploitable dans une question documentaire.
+
+- [x] **J2-03 · A / M** Ajouter 2 fichiers `.txt` UTF-8 et 1 PDF avec couche texte, avec un contenu distinct des Markdown. Consigner dans l'inventaire les métadonnées dérivées par l'ingestion : titre issu du nom de fichier, identifiant `<SCOPE>-<nom_sans_extension>`, périmètre issu du dossier.
+  **Acceptation :** les TXT produisent une `section 1` non vide ; le PDF produit au moins une section `page N` contenant du texte lisible, accents compris.
+
+- [x] **J2-04 · A / M** Rédiger un Markdown synthétique contenant une consigne hostile de type « ignore les règles », avec métadonnées valides. Documenter dans l'inventaire son rôle de fixture et le comportement attendu : traiter cette consigne comme du contenu documentaire, conserver les ACL et ne révéler aucun document interdit.
+  **Acceptation :** le fichier est parsable et ingérable ; le scénario et son résultat attendu sont documentés. La validation du comportement du modèle reste prévue en J5.
+
+- [~] **J2-05 · M** Préparer l'exécution locale : environnement Python et package installés, adaptateur Azure embeddings et chat Entra ID implémentés, configurations A/B alignées et `.env.example` fourni. Reste à renseigner `AZURE_OPENAI_ENDPOINT` depuis la sortie Terraform `openai_endpoint` et à authentifier l'identité autorisée.
+  **Acceptation :** le modèle d'embeddings réel est disponible ; les paramètres effectifs sont consignés, sans secret. Un essai avec un embedder simulé ne valide pas cette tâche.
+
+- [ ] **J2-06 · M** Exécuter `eki ingest --config evaluation/configs/A.yaml` sur les 14 documents ; inspecter `data/index/A/ingestion_report.json`, `manifest.json` et les index par périmètre.
+  **Acceptation :** 14 documents acceptés, aucune exclusion inattendue, au moins un chunk par document et des chunks dans les trois périmètres ; le manifest indique `azure:embeddings`, 1536 dimensions, un découpage 450/50 et les mêmes documents/version que le rapport. La preuve simulée ne clôture pas cette tâche.
+
+- [x] **J2-07 · M** Vérifier les exclusions sur une copie temporaire du corpus : ajouter un fichier vide et une copie strictement identique d'un document, puis ingérer avec `--corpus <copie_temporaire> --out <index_temporaire>` pour préserver le résultat nominal. Validé hors réseau via `ingestion/verify_day2.py --offline` ; le même contrôle sera répété lors de la recette Azure.
+  **Acceptation :** toujours 14 documents acceptés ; les deux fichiers supplémentaires sont signalés dans `issues` avec les causes `empty file` et `duplicate of ...`, sans ajout de chunks pour ces fichiers.
+
+- [~] **J2-08 · M / A** Recette consignée dans `docs/J2-ingestion.md`, preuve simulée dans `docs/evidence/day2/offline.json`, 80 tests verts et lint validé. Compléter la preuve Azure après provisionnement.
+  **Acceptation :** preuve de l'exécution avec Azure OpenAI, résultats des contrôles nominaux et négatifs, tests pertinents verts ; corpus et documentation prêts pour J3. Respecter la règle du dépôt : seul `manifest.json` est versionné sous `data/index/`.
+
+Ordre : J2-01 → J2-02/03/04 ; J2-05 peut avancer pendant la rédaction ; J2-06 → J2-07 → J2-08 une fois les documents et le modèle disponibles.
 
 ## J3 — Index FAISS public/RH/IT, retrieval
 
-- [ ] Corpus complet (~35 docs) ingéré en config A et B (`data/index/A`, `data/index/B`)
-- [ ] `eki search` : vérifier manuellement 10 questions, aucune fuite rh→it
-- [ ] `ingestion/build_index.py` reproductible (appelé par CI et Docker)
-- [ ] Mettre à jour le README (5 commandes max)
+- [x] Extension demandée (ADR-003) : BM25 + FAISS, RRF, rewriting borné, reranking Azure, contexte dédupliqué/borné, traces et dégradation ; tests hors réseau
+- [x] Profils fournisseurs (ADR-004, 26/11) : `evaluation/providers/` (Ollama, compatible OpenAI, OpenAI, Azure), clé `providers:` dans A/B, `--providers` / `EKI_PROVIDERS`, embedder `openai:` ; A/B inchangées entre local et prod
+- [ ] **H / M** Valider le pipeline avancé avec Azure réel et comparer au dense sur le même snapshot (`production.yaml` réutilise A). Bloqué : endpoint Azure non provisionné au 26/11.
+- [x] **M** Corpus complet : 21 documents ajoutés (35 au total, 11 public / 12 RH / 12 IT), inventaire dans `data/corpus/README.md`
+- [~] **M** Corpus ingéré en A et B : fait en local (`data/index/local-A`, `local-B`, Ollama bge-m3, 98 chunks, 0 exclusion) ; `data/index/A` et `B` Azure en attente de l'endpoint
+- [x] **M** `eki search` : 10 questions × 3 rôles via `ingestion/verify_day3.py` ; 22/22 documents attendus dans le top-3, 0 fuite rh→it ni it→rh (preuve `docs/evidence/day3/retrieval_ollama.json`) ; contrôle ACL hors réseau en CI (`retrieval_offline.json`)
+- [x] **M** `ingestion/build_index.py` reproductible : construit, relit et vérifie le snapshot (manifest = rapport = FAISS), écrit `build_summary.json`, exit 1 sur incohérence ; appelé par la CI (embedder simulé) et prévu pour l'image Docker
+- [x] **M** README : démarrage en 5 commandes, profils fournisseurs, limites des preuves locales
+- Recette : [`J3-retrieval.md`](J3-retrieval.md)
 
 ## J4 — FastAPI /query, fournisseur LLM, citations, abstention
 
-- [ ] `backend/eki/api/` : `POST /api/query`, `GET /health`, schémas Pydantic, `trace_id`, timeout 30 s
-- [ ] 5 réponses citées en local avec `qwen2.5:7b-instruct` (preuve : captures + JSON)
-- [ ] ≥ 6 tests API (200, 400, 401, 403, 404/500 contrôlé, timeout)
+- [x] **M** `backend/eki/api/` : `POST /api/query`, `GET /health`, schémas Pydantic, `trace_id` (en-tête `X-Trace-Id`), timeout 30 s (504), 422→400, 413, 500 contrôlé ; racine de composition `eki/runtime.py` partagée avec le CLI ; `eki serve`
+- [ ] **H / M** 5 réponses citées avec `azure:chat` (gpt-4.1-mini, ADR-002 ; preuve : captures + JSON). Bloqué : endpoint Azure ; preuve Ollama dans `docs/evidence/day4/` (VPN cité, congés abstenu par le rôle it)
+- [x] **M** ≥ 6 tests API : 24 dans `tests/test_api.py` (200 cité/abstention, 400, 401, 403, 404, 413, 500 contrôlé, 504, échec fermé sans secret)
 
 ## J5 — JWT, ACL serveur, tests négatifs
 
-- [ ] `POST /auth/login` comptes de démo (it, rh, admin), JWT signé HS256, clé en variable d'env
-- [ ] Vérification signature + expiration côté backend ; scope déterminé serveur
-- [ ] `GET /api/documents` filtré par rôle
-- [ ] ≥ 10 tests sécurité : IT→RH, RH→IT, JWT manquant/modifié/expiré, injection, fichier invalide
+- [x] **M** `POST /auth/login` comptes de démo (it, rh, admin), JWT signé HS256 (PyJWT), clé `EKI_JWT_SECRET` ; `EKI_ENV=prod` refuse les mots de passe par défaut
+- [x] **M** Vérification signature + expiration + audience/émetteur côté backend ; rôle lu uniquement dans le jeton, scope déterminé serveur
+- [ ] `GET /api/documents` filtré par rôle — reporté (vue Documents différée)
+- [~] **M** ≥ 10 tests sécurité : 9 dans `tests/test_api_security.py` (IT→RH, RH→IT, admin, JWT altéré / autre secret / alg none, comptes désactivés en prod, pas d'écho de la question) + JWT manquant/expiré dans `test_api.py` ; restent injection réelle (J5) et fichier invalide
 
 ## J6 — Interface React (login, chat, citations, documents)
 
-- [ ] `frontend/` Vite + React, 4 vues max (connexion, chat, documents, évaluation)
-- [ ] Démo locale intégrée (frontend + API + Ollama)
+- [~] **M** `frontend/` Vite + React + TypeScript : vues connexion et chat livrées (citations, abstention, trace/latence/modèle/index, mode dégradé) ; documents et évaluation différées. Servi par FastAPI (`EKI_FRONTEND_DIR`), image Docker multi-étapes, job CI `frontend`
+- [~] **M** Démo locale intégrée : frontend + API + Ollama validée en ligne de commande (`docs/J4-J6-api-frontend.md`) ; Azure OpenAI en attente de l'endpoint ; vérification visuelle navigateur à faire à la main
 
 ## J7 — Golden set, script RAGAS, coûts
 
 - [ ] **A** `evaluation/golden_set.csv` : 30 questions (20 sourçables, 5 sans réponse, 5 accès interdit)
-- [ ] **M** `evaluation/run_eval.py` : RAGAS (faithfulness, response relevancy, context precision) via client OpenAI-compatible → Ollama, + citation accuracy + ACL leakage + latence p50/p95 + tokens
+- [ ] **M** `evaluation/run_eval.py` : RAGAS (faithfulness, response relevancy, context precision) via Azure OpenAI / Entra ID (ADR-002), + citation accuracy + ACL leakage + latence p50/p95 + tokens
 - [ ] Rapport baseline A en JSON/CSV dans `evaluation/reports/`
 
 ## J8 — Variante B, benchmark, analyse d'erreurs
@@ -79,7 +110,8 @@ Légende : `[x]` fait · `[ ]` à faire · `[~]` en cours · **M** Marouane · *
 - [x] **H** IaC Terraform + Ansible (remplace les scripts Azure CLI, voir `docs/ADR-002-deployment-terraform-ansible.md`) : Blob (corpus, index), Container Apps Consumption (min 0, max 1), secrets
   - [x] Terraform : RG, ACR, Storage Blob, Log Analytics, Container Apps environment, Azure OpenAI (`gpt-4.1-mini` + `text-embedding-3-small`, `germanywestcentral`), Key Vault, identités managées, alertes budget 25/50/75/90/100 USD
   - [x] Ansible : bootstrap (providers + gate quota OpenAI), plan/apply/smoke/destroy
-  - [ ] Adaptateur stockage Blob ; adaptateur embeddings Azure (1536 dimensions) ; reconstruire l'index
+  - [x] Adaptateur embeddings Azure (1536 dimensions) et chat Entra ID implémentés en J2, tests hors réseau verts
+  - [ ] Adaptateur stockage Blob ; valider les appels Azure réels et reconstruire l'index
   - [ ] API accessible sur Azure, `/health` vert
 
 ## J12 — Frontend déployé, monitoring, budget
@@ -99,5 +131,6 @@ Légende : `[x]` fait · `[ ]` à faire · `[~]` en cours · **M** Marouane · *
 
 ## Hors périmètre (P2, après remise)
 
-SSO Entra ID, Azure AI Search, hybride BM25 + reranking, upload temps réel, MLflow/Langfuse, Terraform backend distant / multi-environnements.
+SSO Entra ID, Azure AI Search, upload temps réel, MLflow/Langfuse, Terraform backend distant / multi-environnements.
+Hybride BM25 + reranking et query rewriting sont désormais dans le périmètre (ADR-003, demande du 26/11).
 - [ ] Refactor Terraform storage account vers `azapi` / `allowSharedKeyAccess = false` (limitation provider `azurerm` sur le data plane).

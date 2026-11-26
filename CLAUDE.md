@@ -11,9 +11,18 @@ citations or abstain. Two RAG configurations (A/B) are benchmarked with RAGAS an
 
 Source of truth for scope and sequencing: `docs/TASKS.md` (day-by-day backlog, check items off as you go)
 and `docs/ADR-001-cadrage-v2.md` (deliberate deviations from the cahier: PydanticAI instead of LangChain,
-Ollama local with a provider-agnostic model string, FAISS, no MLflow, hexagonal layout). Do not re-open
-those decisions. Work after the J10 feature freeze is tests, deployment and deliverables only.
+FAISS, no MLflow, hexagonal layout). ADR-002 supersedes its Ollama choices: Terraform + Ansible,
+Azure OpenAI mandatory (azure:chat / azure:embeddings), Entra ID only, no Ollama fallback.
+The Azure embeddings and keyless chat adapters are implemented in J2; live validation requires
+the provisioned endpoint and an authorized identity. Do not re-open those decisions.
+Work after the J10 feature freeze is tests, deployment and deliverables only.
 Documentation and user-facing text are in French; code and identifiers are in English.
+
+ADR-003 expands scope at the user's request: hybrid BM25 + FAISS, RRF, bounded query rewriting,
+LLM reranking and context packing are implemented. A remains the dense baseline; production.yaml
+reuses index A for the advanced pipeline. Never apply the cosine min_score to RRF or BM25 scores.
+Filter scopes before reranking/generation; preserve the original query and fail closed on invalid
+reranker IDs. Production readiness still requires live evaluation, API auth and operational checks.
 
 ## Commands
 
@@ -22,15 +31,18 @@ Python 3.13 venv at `.venv` (Windows: `.venv\Scripts\...`). The package is insta
 ```bash
 pip install -e "backend[dev]"
 cd backend && pytest -q                                   # pytest must run from backend/ (testpaths = ../tests)
-cd backend && pytest -q ../tests/test_retrieval_qa.py -k abstention   # single file / test
+cd backend && pytest -q -c pyproject.toml ../tests/test_retrieval_qa.py -k abstention   # single file (-c keeps asyncio_mode=auto)
 ruff check backend tests && ruff format backend tests     # run from repo root; CI runs `ruff check`
-eki ingest --config evaluation/configs/A.yaml             # needs Ollama (bge-m3) running; writes data/index/A
+eki ingest --config evaluation/configs/A.yaml             # needs Azure endpoint + Entra ID; writes data/index/A
+eki ingest --config evaluation/configs/A.yaml --providers evaluation/providers/local.yaml --out data/index/local-A  # same experiment on Ollama
 eki search "question" --role it --config evaluation/configs/A.yaml   # retrieval only, no LLM
 eki ask "question" --role rh --config evaluation/configs/A.yaml --json
+eki serve --config evaluation/configs/local.yaml --providers evaluation/providers/local.yaml --index data/index/local-A  # API + frontend/dist on :8000; needs EKI_ENV=dev + EKI_JWT_SECRET
 eki gate metrics.json --baseline baseline.json            # exit 1 on violation
+cd frontend && npm ci && npm run build                    # Vite + React + TS; `npm run dev` proxies to :8000
 ```
 
-Tests never need Ollama: use `FakeEmbedder` (`eki.adapters.embeddings.fake`) and PydanticAI
+Tests never need network credentials: use `FakeEmbedder` (`eki.adapters.embeddings.fake`) and PydanticAI
 `FunctionModel`/`TestModel` through `PydanticAILLM.from_spec("test:...", model=...)`. Fixtures in
 `tests/conftest.py` build a 3-document corpus (one per scope) and a FAISS index in `tmp_path`.
 
@@ -53,7 +65,19 @@ Tests never need Ollama: use `FakeEmbedder` (`eki.adapters.embeddings.fake`) and
   `title`/`scope`/`doc_id`, txt, text-layer pdf), `storage/local_fs.py` (corpus is `data/corpus/<scope>/`).
 - `config.py` is a pydantic-settings `Settings` with `EKI_` env prefix; `evaluation/configs/{A,B}.yaml`
   feed it through `settings_from_yaml`. Secrets come only from the environment.
-- `cli.py` wires adapters to services; the FastAPI app (`eki/api/`, J4) will do the same wiring.
+  Experiment YAMLs never name a model: they point at a provider profile with `providers:`
+  (`evaluation/providers/{local,openai-compatible,openai,azure}.yaml`, ADR-004), overridable with
+  `--providers` / `EKI_PROVIDERS`. Precedence: CLI > env > .env > experiment YAML > provider YAML.
+  `openai:` specs honour `openai_base_url` for any OpenAI-compatible local server.
+- `runtime.py` is the composition root: `load_settings`, `build_runtime` (snapshot + embedder + BM25 +
+  LLM stages, raises `RuntimeLoadError` on an incoherent snapshot) and `answer`. `cli.py` and the FastAPI
+  app both call it; never wire adapters twice.
+- `api/` (FastAPI): `settings.py` (`ApiSettings`, env only, fails closed in prod without `EKI_JWT_SECRET`),
+  `auth.py` (PyJWT HS256, demo accounts it/rh/admin, role trusted only from the verified token), routers
+  `health`/`auth`/`query`, errors as `{error, detail, trace_id}` (422->400), `StaticFiles` for `frontend/dist`.
+  API tests use the `api_client`/`make_runtime`/`login` fixtures in `tests/conftest.py` (injected `Runtime`).
+- `frontend/`: Vite + React + TypeScript, plain CSS, two views (Login, Chat); `src/api/types.ts` mirrors
+  `Answer`/`Citation`/`RetrievalTrace`; keep it in sync with `domain/models.py` and `api/schemas.py`.
 
 Adding a provider (Azure embeddings, Blob storage) means a new adapter behind an existing port, never a
 change in `domain/`. Vector similarity is cosine via inner product, so every embedder must return

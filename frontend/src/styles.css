@@ -1,0 +1,102 @@
+:root {
+  --bg: #f6f4ef;
+  --card: #ffffff;
+  --ink: #1f2a37;
+  --muted: #6b7280;
+  --line: #e5e1d8;
+  --accent: #b5452b;
+  --accent-ink: #ffffff;
+  --ok: #1f7a4d;
+  --ok-bg: #e6f4ec;
+  --warn: #9a6700;
+  --warn-bg: #fff4d6;
+  --err: #b42318;
+  --err-bg: #fde8e6;
+  --it: #1d4ed8;
+  --rh: #7c3aed;
+  --admin: #b5452b;
+  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  color: var(--ink);
+  background: var(--bg);
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; }
+
+.app { min-height: 100vh; display: flex; flex-direction: column; }
+.topbar {
+  display: flex; justify-content: space-between; align-items: center; gap: 1rem;
+  padding: 0.9rem 1.5rem; background: var(--card); border-bottom: 1px solid var(--line);
+}
+.session { display: flex; align-items: center; gap: 0.6rem; }
+main { width: min(860px, 100% - 2rem); margin: 1.5rem auto; display: flex; flex-direction: column; gap: 1rem; }
+
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 1.1rem 1.25rem; }
+.muted { color: var(--muted); }
+.small { font-size: 0.85rem; }
+.error { color: var(--err); }
+.notice { background: var(--warn-bg); color: var(--warn); padding: 0.5rem 0.75rem; border-radius: 6px; }
+
+h1 { font-size: 1.35rem; margin: 0 0 0.5rem; }
+button {
+  font: inherit; border: 0; border-radius: 6px; padding: 0.55rem 1rem; cursor: pointer;
+  background: var(--accent); color: var(--accent-ink);
+}
+button:disabled { opacity: 0.5; cursor: not-allowed; }
+button.link { background: none; color: var(--accent); padding: 0; text-decoration: underline; }
+input, textarea {
+  font: inherit; width: 100%; padding: 0.55rem 0.7rem; border: 1px solid var(--line);
+  border-radius: 6px; background: #fff; color: var(--ink);
+}
+textarea { resize: vertical; }
+
+.badge {
+  display: inline-block; padding: 0.1rem 0.5rem; border-radius: 999px; font-size: 0.75rem;
+  font-weight: 600; text-transform: uppercase; color: #fff; letter-spacing: 0.02em;
+}
+.role-it { background: var(--it); }
+.role-rh { background: var(--rh); }
+.role-admin { background: var(--admin); }
+
+/* Login */
+.login { max-width: 520px; margin: 2rem auto; }
+.accounts { border: 0; padding: 0; margin: 1rem 0; display: flex; flex-direction: column; gap: 0.4rem; }
+.accounts label {
+  display: flex; align-items: center; gap: 0.6rem; padding: 0.55rem 0.7rem;
+  border: 1px solid var(--line); border-radius: 6px; cursor: pointer;
+}
+.accounts label.selected { border-color: var(--accent); background: #fbf3ef; }
+.accounts input { width: auto; }
+.field { display: flex; flex-direction: column; gap: 0.3rem; margin-bottom: 1rem; }
+
+/* Chat */
+.ask label { display: block; margin-bottom: 0.4rem; font-weight: 600; }
+.ask-footer { display: flex; justify-content: space-between; align-items: center; margin-top: 0.6rem; }
+.counter.error { font-weight: 600; }
+.exchange { display: flex; flex-direction: column; gap: 0.5rem; }
+.question { margin: 0; padding: 0 0.25rem; }
+.pending { color: var(--muted); font-style: italic; }
+.error-card { border-color: var(--err); background: var(--err-bg); }
+
+.answer.cited { border-left: 4px solid var(--ok); }
+.answer.abstained { border-left: 4px solid var(--warn); }
+.answer-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem; }
+.status { padding: 0.15rem 0.6rem; border-radius: 999px; font-size: 0.8rem; font-weight: 600; }
+.status-cited { background: var(--ok-bg); color: var(--ok); }
+.status-abstain { background: var(--warn-bg); color: var(--warn); }
+.answer-text { white-space: pre-wrap; margin: 0 0 0.75rem; line-height: 1.5; }
+
+.citations { list-style: none; padding: 0; margin: 0 0 0.75rem; display: flex; flex-direction: column; gap: 0.35rem; }
+.citations summary { cursor: pointer; }
+.citations code { background: #f1efe9; padding: 0.05rem 0.35rem; border-radius: 4px; }
+.citations blockquote {
+  margin: 0.4rem 0 0; padding: 0.5rem 0.75rem; border-left: 3px solid var(--line);
+  color: var(--muted); font-size: 0.92rem;
+}
+
+.trace {
+  display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; padding-top: 0.6rem; border-top: 1px solid var(--line);
+  color: var(--muted); font-size: 0.8rem;
+}
+.trace code { font-size: 0.78rem; }
+.degraded { color: var(--warn); font-weight: 600; }

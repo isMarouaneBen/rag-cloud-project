@@ -1,0 +1,85 @@
+"""FastAPI application factory. One runtime (FAISS + BM25 + LLM stages) built at startup."""
+
+import logging
+import os
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
+
+from eki.api.errors import register_error_handlers
+from eki.api.middleware import register_middleware
+from eki.api.routers import auth, health, query
+from eki.api.settings import ApiSettings
+from eki.config import Settings
+from eki.runtime import Runtime, build_runtime, load_settings
+
+logger = logging.getLogger("eki.api")
+
+
+def settings_from_env() -> Settings:
+    """Docker path: EKI_CONFIG / EKI_PROVIDERS name the YAMLs, EKI_INDEX_DIR the snapshot."""
+    return load_settings(os.environ.get("EKI_CONFIG"), os.environ.get("EKI_PROVIDERS"))
+
+
+def create_app(
+    settings: Settings | None = None,
+    *,
+    runtime: Runtime | None = None,
+    api_settings: ApiSettings | None = None,
+) -> FastAPI:
+    api = api_settings or ApiSettings()
+    jwt_secret = api.resolve_secret()  # raises outside tests when EKI_JWT_SECRET is missing
+    if runtime is None and settings is None:
+        settings = settings_from_env()
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        app.state.runtime = runtime if runtime is not None else build_runtime(settings)
+        rt: Runtime = app.state.runtime
+        logger.info(
+            "runtime ready: index=%s llm=%s embeddings=%s mode=%s frontend=%s",
+            rt.index.index_version,
+            rt.settings.llm_model,
+            rt.settings.embedding_model,
+            rt.settings.retrieval.mode,
+            app.state.frontend_mounted,
+        )
+        yield
+
+    app = FastAPI(
+        title="Enterprise Knowledge Intelligence",
+        version="0.1.0",
+        docs_url="/docs" if api.env != "prod" else None,
+        redoc_url=None,
+        lifespan=lifespan,
+    )
+    app.state.api_settings = api
+    app.state.jwt_secret = jwt_secret
+    app.state.frontend_mounted = False
+
+    register_error_handlers(app)
+    register_middleware(app, max_body_bytes=api.api_max_body_bytes)
+    if api.cors_origin_list:
+        from fastapi.middleware.cors import CORSMiddleware
+
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=api.cors_origin_list,
+            allow_methods=["GET", "POST"],
+            allow_headers=["Authorization", "Content-Type", "X-Trace-Id"],
+        )
+
+    app.include_router(health.router)
+    app.include_router(auth.router)
+    app.include_router(query.router)
+
+    if api.frontend_dir.is_dir() and (api.frontend_dir / "index.html").is_file():
+        app.mount("/", StaticFiles(directory=api.frontend_dir, html=True), name="frontend")
+        app.state.frontend_mounted = True
+    return app
+
+
+def app_from_env() -> FastAPI:
+    """`uvicorn --factory eki.api.app:app_from_env`."""
+    return create_app(settings_from_env())

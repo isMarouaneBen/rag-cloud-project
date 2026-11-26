@@ -8,13 +8,24 @@ services:
       - ollama_models:/root/.ollama
     restart: unless-stopped
 
+  # API + frontend on http://localhost:8000, local Ollama models (ADR-004 profile local.yaml).
+  # Build the baked snapshot first with the same profile:
+  #   python ingestion/build_index.py --config evaluation/configs/A.yaml \
+  #       --providers evaluation/providers/local.yaml --out data/index/current
+  # Then: docker compose --profile app up --build   (needs EKI_JWT_SECRET in .env)
   backend:
     build: .
     container_name: eki-backend
+    ports:
+      - "8000:8000"
     environment:
       EKI_OLLAMA_BASE_URL: http://ollama:11434
+      EKI_PROVIDERS: /app/evaluation/providers/local.yaml
+      EKI_ENV: dev
+      EKI_JWT_SECRET: ${EKI_JWT_SECRET:?set EKI_JWT_SECRET in .env (python -c "import secrets;print(secrets.token_hex(32))")}
+      EKI_API_REQUEST_TIMEOUT_S: "180"
     depends_on: [ollama]
-    profiles: [app]   # docker compose --profile app run backend ask "..." --role it
+    profiles: [app]   # docker compose --profile app run --rm backend ask "..." --role it  still works
 
 volumes:
   ollama_models:

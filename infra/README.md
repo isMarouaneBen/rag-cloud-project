@@ -4,8 +4,9 @@ Cette pile déploie l'infrastructure de la plateforme **Enterprise Knowledge Int
 sur Azure, conformément à `docs/ADR-002-deployment-terraform-ansible.md`.
 
 > **Périmètre actuel** : infrastructure uniquement (pas encore de Container App applicative).
-> L'API FastAPI (J4), l'adaptateur Blob, l'adaptateur embeddings Azure et l'image Docker
-> seront branchés en J11. Le stockage Blob, l'environnement Container Apps, l'ACR et
+> L'API FastAPI (J4), l'adaptateur Blob et l'image Docker seront branchés en J11.
+> L'adaptateur embeddings Azure et le chat Entra ID sont implémentés en J2 ; leur validation
+> réelle nécessite l'endpoint provisionné et une identité autorisée. Le stockage Blob, l'environnement Container Apps, l'ACR et
 > Azure OpenAI sont prêts pour cette étape.
 
 ## Architecture déployée
@@ -102,17 +103,19 @@ des valeurs sensibles.
 
 ## Limites connues / prochaines étapes
 
-1. **API absente** : aucun Container App n'est créé ; J4 doit fournir `/health` et `/api/query`.
+1. **API livrée, Container App absent** : `eki serve` fournit `/health`, `/auth/login`, `/api/query`
+   et sert le frontend depuis la même image (`Dockerfile` multi-étapes) ; aucun Container App n'est créé.
 2. **Adaptateur Blob absent** : `adapters/storage/` ne contient que `local_fs.py` ; à écrire en J11
    avec `azure-storage-blob` + `azure-identity` (identité managée).
-3. **Adaptateur embeddings Azure absent** : `EmbedderPort` doit recevoir un adaptateur
-   `text-embedding-3-small` (1536 dimensions). L'index bge-m3 actuel (1024 dimensions) est
-   incompatible : reconstruire l'index avec le modèle Azure.
-4. **Adaptateur LLM Azure** : `PydanticAILLM` doit utiliser l'endpoint et l'authentification
-   Entra ID de la ressource créée (`azure:chat`), sans clé API locale.
-5. **Container App** : à ajouter dans Terraform (image ACR, identité `id-eki-api`, ingress,
-   min 0 / max 1, probes `/health`) après J4.
-6. **Corpus** : aucun document réel n'existe encore (J2) ; les conteneurs sont vides.
+3. **Adaptateur embeddings Azure implémenté en J2** : `azure:embeddings` produit des vecteurs
+   normalisés de 1536 dimensions ; reconstruire tout ancien index bge-m3. La recette live
+   reste à exécuter, voir `docs/J2-ingestion.md`.
+4. **Adaptateur LLM Azure** : `PydanticAILLM` utilise désormais Entra ID pour `azure:chat`,
+   avec `AZURE_OPENAI_ENDPOINT` issu de la sortie Terraform `openai_endpoint` ; sans clé API.
+5. **Container App** : à ajouter dans Terraform en J11 (image ACR, identité `id-eki-api`, ingress
+   8000, min 0 / max 1, probe `/health`, secrets `EKI_JWT_SECRET` et `EKI_DEMO_PASSWORD_*` depuis
+   Key Vault, `EKI_ENV=prod`, `EKI_CONFIG=production.yaml`). Static Web Apps (J12) devient optionnel.
+6. **Corpus** : 14 documents synthétiques livrés localement en J2 ; upload Blob prévu en J11.
 
 > **Note (provider)** : la gestion Terraform du storage Blob nécessite actuellement la clé
 > partagée (`azurerm_storage_account`). Le refactor vers un provider data-plane dédié

@@ -39,3 +39,4 @@ infra/generated/
 .idea/
 .DS_Store
 Thumbs.db
+.agents

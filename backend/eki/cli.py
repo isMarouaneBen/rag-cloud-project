@@ -1,44 +1,49 @@
-"""Command-line entry point: `eki ingest | search | ask | gate`."""
+"""Command-line entry point: `eki ingest | search | ask | serve | gate`."""
 
 import asyncio
 import json
+import os
 import sys
 from pathlib import Path
 
 import typer
 
-from eki.config import Settings, load_yaml, settings_from_yaml
+from eki.config import Settings, load_yaml
 from eki.domain.models import Role
+from eki.runtime import Runtime, RuntimeLoadError, build_runtime, load_settings
 
 app = typer.Typer(help="Enterprise Knowledge Intelligence - secure RAG CLI.", no_args_is_help=True)
 
 CONFIG_OPT = typer.Option(None, "--config", "-c", help="YAML config (evaluation/configs/A.yaml)")
+PROVIDERS_OPT = typer.Option(
+    None,
+    "--providers",
+    "-p",
+    help="Provider profile YAML (evaluation/providers/local.yaml | azure.yaml | openai.yaml); "
+    "overrides the config's `providers:` key and EKI_PROVIDERS.",
+)
 ROLE_OPT = typer.Option(Role.IT, "--role", "-r", help="Demo role: it | rh | admin")
+INDEX_OPT = typer.Option(
+    None, "--index", help="Index snapshot directory (overrides the config's index_dir)"
+)
 
 
-def _settings(config: str | None, **overrides) -> Settings:
-    overrides = {k: v for k, v in overrides.items() if v is not None}
-    return settings_from_yaml(config, **overrides) if config else Settings(**overrides)
+def _settings(config: str | None, providers: str | None = None, **overrides) -> Settings:
+    return load_settings(config, providers, **overrides)
 
 
-def _runtime(s: Settings):
-    from eki.adapters.embeddings import build_embedder
-    from eki.adapters.index.faiss_index import FaissIndex
-
-    if not (s.index_dir / "manifest.json").exists():
-        typer.echo(f"No index at {s.index_dir}. Run `eki ingest` first.", err=True)
-        raise typer.Exit(2)
-    index = FaissIndex.load(s.index_dir)
-    embedder = build_embedder(s.embedding_model, s.ollama_base_url)
-    if embedder.dims != index.dims:
-        typer.echo(f"Embedder dims {embedder.dims} != index dims {index.dims}", err=True)
-        raise typer.Exit(2)
-    return embedder, index
+def _runtime(s: Settings) -> Runtime:
+    try:
+        return build_runtime(s)
+    except RuntimeLoadError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(2) from exc
 
 
 @app.command()
 def ingest(
     config: str | None = CONFIG_OPT,
+    providers: str | None = PROVIDERS_OPT,
     corpus: Path | None = typer.Option(None, help="Corpus root (data/corpus)"),
     out: Path | None = typer.Option(None, help="Index output directory"),
     version: str | None = typer.Option(None, help="Index version label (default: timestamp)"),
@@ -52,8 +57,8 @@ def ingest(
     from eki.domain.services.ingestion import ingest as run_ingest
     from eki.domain.services.ingestion import new_index_version
 
-    s = _settings(config, corpus_dir=corpus, index_dir=out)
-    embedder = build_embedder(s.embedding_model, s.ollama_base_url)
+    s = _settings(config, providers, corpus_dir=corpus, index_dir=out)
+    embedder = build_embedder(s.embedding_model, s.ollama_base_url, s.openai_base_url)
     index = FaissIndex(dims=embedder.dims, index_version=version or new_index_version())
 
     def front_matter(path: Path) -> dict:
@@ -99,16 +104,35 @@ def search(
     question: str,
     role: Role = ROLE_OPT,
     config: str | None = CONFIG_OPT,
+    providers: str | None = PROVIDERS_OPT,
+    index_dir: Path | None = INDEX_OPT,
     k: int | None = typer.Option(None, "--k", help="top-k"),
 ) -> None:
     """Retrieve chunks for a question, restricted to the role's scopes (no LLM)."""
-    from eki.domain.services.retrieval import retrieve
+    from eki.domain.services.advanced_retrieval import retrieve_candidates
 
-    s = _settings(config, top_k=k)
-    embedder, index = _runtime(s)
-    for h in retrieve(question, role, embedder=embedder, index=index, k=s.top_k):
+    s = _settings(config, providers, top_k=k, index_dir=index_dir)
+    rt = _runtime(s)
+    if len(question) > s.retrieval.max_query_chars:
+        raise typer.BadParameter("Question exceeds max_query_chars")
+    if not question.strip():
+        return
+    hits, _, _ = retrieve_candidates(
+        [question],
+        role,
+        embedder=rt.embedder,
+        index=rt.index,
+        lexical=rt.lexical,
+        options=s.retrieval.model_copy(
+            update={"candidate_k": max(s.top_k, s.retrieval.candidate_k)}
+        ),
+    )
+    for h in hits[: s.top_k]:
         c = h.chunk
-        typer.echo(f"{h.score:.3f}  [{c.scope}] {c.doc_id} | {c.page_or_section} - {c.title}")
+        typer.echo(
+            f"{h.score:.4f} ({h.score_kind}) [{c.scope}] "
+            f"{c.doc_id} | {c.page_or_section} - {c.title}"
+        )
         typer.echo(f"        {c.text[:160]}...")
 
 
@@ -117,33 +141,16 @@ def ask(
     question: str,
     role: Role = ROLE_OPT,
     config: str | None = CONFIG_OPT,
+    providers: str | None = PROVIDERS_OPT,
+    index_dir: Path | None = INDEX_OPT,
     as_json: bool = typer.Option(False, "--json", help="Print the Answer contract as JSON"),
 ) -> None:
     """Answer a question with citations (or abstain), as the given role."""
-    from eki.adapters.llm.pydantic_ai import PydanticAILLM
-    from eki.domain.services.qa import answer_question
+    from eki.runtime import answer
 
-    s = _settings(config)
-    embedder, index = _runtime(s)
-    llm = PydanticAILLM.from_spec(
-        s.llm_model,
-        ollama_base_url=s.ollama_base_url,
-        temperature=s.llm_temperature,
-        timeout_s=s.llm_timeout_s,
-        max_retries=s.llm_max_retries,
-    )
-    ans = asyncio.run(
-        answer_question(
-            question,
-            role,
-            embedder=embedder,
-            index=index,
-            llm=llm,
-            top_k=s.top_k,
-            min_score=s.min_score,
-            prompt_style=s.prompt_style,
-        )
-    )
+    s = _settings(config, providers, index_dir=index_dir)
+    rt = _runtime(s)
+    ans = asyncio.run(answer(rt, question, role))
     if as_json:
         typer.echo(ans.model_dump_json(indent=2))
         return
@@ -156,6 +163,48 @@ def ask(
         f"\n[{'abstention' if ans.abstained else 'réponse'} | {ans.latency_ms} ms | "
         f"{ans.model_version} | index {ans.index_version} | trace {ans.trace_id}]"
     )
+    if ans.abstained and ans.retrieval_trace and ans.retrieval_trace.fallbacks:
+        trace = ans.retrieval_trace
+        typer.echo(
+            f"[dégradation : {', '.join(trace.fallbacks)} | étapes ms : {trace.stage_ms}]",
+            err=True,
+        )
+
+
+@app.command()
+def serve(
+    config: str | None = CONFIG_OPT,
+    providers: str | None = PROVIDERS_OPT,
+    index_dir: Path | None = INDEX_OPT,
+    host: str = typer.Option("127.0.0.1", "--host"),
+    port: int = typer.Option(8000, "--port"),
+    frontend_dir: Path | None = typer.Option(
+        None, "--frontend-dir", help="Built frontend to serve at / (default: frontend/dist)"
+    ),
+) -> None:
+    """Serve the API (and the built frontend) with uvicorn, one worker, snapshot loaded once.
+
+    Without --config, EKI_CONFIG and EKI_PROVIDERS are read from the environment (Docker).
+    JWT settings come from the environment only: EKI_ENV, EKI_JWT_SECRET, EKI_DEMO_PASSWORD_*.
+    """
+    import uvicorn
+
+    from eki.api.app import create_app
+    from eki.api.settings import ApiSettings
+
+    s = _settings(
+        config or os.environ.get("EKI_CONFIG"),
+        providers or os.environ.get("EKI_PROVIDERS"),
+        index_dir=index_dir,
+    )
+    try:
+        _runtime(s)  # fail closed before binding the port; the app reloads it in its lifespan
+        api_settings = ApiSettings(**({"frontend_dir": frontend_dir} if frontend_dir else {}))
+        application = create_app(s, api_settings=api_settings)
+    except (RuntimeError, ValueError) as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(2) from exc
+    uvicorn.run(application, host=host, port=port, workers=1, log_level="info")
 
 
 @app.command()
