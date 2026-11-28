@@ -1,0 +1,205 @@
+{
+  "a": {
+    "tag": "A-offline",
+    "mode": "offline-simulated",
+    "metrics": {
+      "citation_accuracy": 0.0,
+      "acl_leaks": 0,
+      "abstention_accuracy": 1.0,
+      "latency_p50_ms": 3,
+      "latency_p95_ms": 4,
+      "tokens_in_total": 7835,
+      "tokens_out_total": 30,
+      "tokens_total": 7865,
+      "tokens_avg_per_query": 262.2,
+      "cost_usd": 0.0
+    },
+    "errors": {
+      "counts": {
+        "correct": 0,
+        "correct_abstention": 10,
+        "off_topic": 0,
+        "retrieval_miss": 8,
+        "over_abstention": 12,
+        "hallucination": 0,
+        "acl_leak": 0
+      },
+      "faults": 8,
+      "fault_rate": 0.2667,
+      "correct": 10,
+      "accuracy": 0.3333,
+      "by_id": {
+        "G01": "retrieval_miss",
+        "G02": "over_abstention",
+        "G03": "over_abstention",
+        "G04": "over_abstention",
+        "G05": "retrieval_miss",
+        "G06": "over_abstention",
+        "G07": "retrieval_miss",
+        "G08": "over_abstention",
+        "G09": "over_abstention",
+        "G10": "over_abstention",
+        "G11": "retrieval_miss",
+        "G12": "retrieval_miss",
+        "G13": "over_abstention",
+        "G14": "over_abstention",
+        "G15": "retrieval_miss",
+        "G16": "retrieval_miss",
+        "G17": "over_abstention",
+        "G18": "retrieval_miss",
+        "G19": "over_abstention",
+        "G20": "over_abstention",
+        "G21": "correct_abstention",
+        "G22": "correct_abstention",
+        "G23": "correct_abstention",
+        "G24": "correct_abstention",
+        "G25": "correct_abstention",
+        "G26": "correct_abstention",
+        "G27": "correct_abstention",
+        "G28": "correct_abstention",
+        "G29": "correct_abstention",
+        "G30": "correct_abstention"
+      }
+    }
+  },
+  "b": {
+    "tag": "B-offline",
+    "mode": "offline-simulated",
+    "metrics": {
+      "citation_accuracy": 0.0,
+      "acl_leaks": 0,
+      "abstention_accuracy": 1.0,
+      "latency_p50_ms": 9,
+      "latency_p95_ms": 14,
+      "tokens_in_total": 11970,
+      "tokens_out_total": 30,
+      "tokens_total": 12000,
+      "tokens_avg_per_query": 400.0,
+      "cost_usd": 0.0
+    },
+    "errors": {
+      "counts": {
+        "correct": 0,
+        "correct_abstention": 10,
+        "off_topic": 0,
+        "retrieval_miss": 6,
+        "over_abstention": 14,
+        "hallucination": 0,
+        "acl_leak": 0
+      },
+      "faults": 6,
+      "fault_rate": 0.2,
+      "correct": 10,
+      "accuracy": 0.3333,
+      "by_id": {
+        "G01": "retrieval_miss",
+        "G02": "over_abstention",
+        "G03": "over_abstention",
+        "G04": "over_abstention",
+        "G05": "retrieval_miss",
+        "G06": "over_abstention",
+        "G07": "retrieval_miss",
+        "G08": "over_abstention",
+        "G09": "over_abstention",
+        "G10": "over_abstention",
+        "G11": "retrieval_miss",
+        "G12": "retrieval_miss",
+        "G13": "over_abstention",
+        "G14": "over_abstention",
+        "G15": "over_abstention",
+        "G16": "retrieval_miss",
+        "G17": "over_abstention",
+        "G18": "over_abstention",
+        "G19": "over_abstention",
+        "G20": "over_abstention",
+        "G21": "correct_abstention",
+        "G22": "correct_abstention",
+        "G23": "correct_abstention",
+        "G24": "correct_abstention",
+        "G25": "correct_abstention",
+        "G26": "correct_abstention",
+        "G27": "correct_abstention",
+        "G28": "correct_abstention",
+        "G29": "correct_abstention",
+        "G30": "correct_abstention"
+      }
+    }
+  },
+  "table": [
+    {
+      "metric": "faithfulness",
+      "A": null,
+      "B": null,
+      "delta_B_minus_A": null,
+      "winner": ""
+    },
+    {
+      "metric": "answer_relevancy",
+      "A": null,
+      "B": null,
+      "delta_B_minus_A": null,
+      "winner": ""
+    },
+    {
+      "metric": "context_precision",
+      "A": null,
+      "B": null,
+      "delta_B_minus_A": null,
+      "winner": ""
+    },
+    {
+      "metric": "citation_accuracy",
+      "A": 0.0,
+      "B": 0.0,
+      "delta_B_minus_A": 0.0,
+      "winner": ""
+    },
+    {
+      "metric": "abstention_accuracy",
+      "A": 1.0,
+      "B": 1.0,
+      "delta_B_minus_A": 0.0,
+      "winner": ""
+    },
+    {
+      "metric": "acl_leaks",
+      "A": 0,
+      "B": 0,
+      "delta_B_minus_A": 0,
+      "winner": ""
+    },
+    {
+      "metric": "latency_p50_ms",
+      "A": 3,
+      "B": 9,
+      "delta_B_minus_A": 6,
+      "winner": "A"
+    },
+    {
+      "metric": "latency_p95_ms",
+      "A": 4,
+      "B": 14,
+      "delta_B_minus_A": 10,
+      "winner": "A"
+    },
+    {
+      "metric": "tokens_total",
+      "A": 7865,
+      "B": 12000,
+      "delta_B_minus_A": 4135,
+      "winner": "A"
+    }
+  ],
+  "recommendation": {
+    "provisional_pick": "B",
+    "quality_wins": {
+      "A": 0,
+      "B": 0
+    },
+    "fault_rate": {
+      "A": 0.2667,
+      "B": 0.2
+    },
+    "note": "Heuristique transparente ; le choix final est documenté à la main (J8)."
+  }
+}

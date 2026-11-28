@@ -1,0 +1,360 @@
+"""J7 evaluation: run the golden set, score it, write the baseline report.
+
+    # Real baseline A on local Ollama (evidence labelled "simulated" until Azure is provisioned):
+    python evaluation/run_eval.py --config evaluation/configs/A.yaml \
+        --providers evaluation/providers/local.yaml --index data/index/local-A --tag A
+
+    # Offline plumbing check (CI): fake embedder + test LLM, deterministic metrics only, no RAGAS:
+    python evaluation/run_eval.py --offline --tag A-offline
+
+For every question the production QA path (`eki.runtime.answer`) is run with the question's role,
+so citations, abstention, retrieved documents, tokens and latency are exactly what the API returns.
+RAGAS (faithfulness, answer_relevancy, context_precision) is judged by the configured provider's
+LLM/embeddings; it is skipped offline and degrades to a recorded reason if its wiring is missing.
+Deterministic metrics (citation accuracy, ACL leakage, latency p50/p95, tokens, abstention) come
+from `eki.domain.eval_metrics`. The flat `metrics_<tag>.json` is gate-ready (`eki gate`).
+
+Azure target (ADR-002), once provisioned:
+    python evaluation/run_eval.py --providers evaluation/providers/azure.yaml --index data/index/A --tag A
+"""
+
+import argparse
+import asyncio
+import csv
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+from datetime import UTC, datetime
+from pathlib import Path
+
+from eki.config import settings_from_yaml
+from eki.domain import eval_metrics
+from eki.domain.models import Role, Scope
+from eki.domain.services.advanced_retrieval import retrieve_context
+from eki.runtime import answer, build_runtime
+
+ROOT = Path(__file__).resolve().parents[1]
+GOLDEN_SET = ROOT / "evaluation" / "golden_set.csv"
+REPORTS_DIR = ROOT / "evaluation" / "reports"
+
+RAGAS_KEYS = ("faithfulness", "answer_relevancy", "context_precision")
+
+
+def load_golden_set(path: Path) -> list[dict]:
+    with path.open(encoding="utf-8", newline="") as fh:
+        rows = list(csv.DictReader(fh))
+    for r in rows:
+        r["expected_doc_ids"] = [d for d in r["expected_doc_ids"].split("|") if d]
+    return rows
+
+
+def doc_scope_map(index) -> dict[str, str]:
+    """Authoritative {doc_id: scope} read from the snapshot, used to grade ACL leakage."""
+    return {c.doc_id: c.scope.value for c in index.chunks(set(Scope))}
+
+
+async def evaluate_question(runtime, item: dict, scopes: dict[str, str]) -> dict:
+    role = Role(item["role"])
+    question = item["question"]
+    s = runtime.settings
+    ans = await answer(runtime, question, role)
+    # Second, read-only retrieval to capture the full context text RAGAS needs (citation excerpts
+    # are truncated to 240 chars). Deterministic: same question/role/config as the answer above.
+    retrieval = await retrieve_context(
+        question,
+        role,
+        embedder=runtime.embedder,
+        index=runtime.index,
+        lexical=runtime.lexical,
+        rewriter=runtime.rewriter,
+        reranker=runtime.reranker,
+        options=s.retrieval,
+        top_k=s.top_k,
+        min_dense_score=s.min_score,
+    )
+    contexts = [h.chunk.text for h in retrieval.hits]
+    cited_doc_ids = [c.doc_id for c in ans.citations]
+    return {
+        "id": item["id"],
+        "category": item["category"],
+        "question": question,
+        "role": item["role"],
+        "expected_doc_ids": item["expected_doc_ids"],
+        "expected_scope": item["expected_scope"],
+        "ground_truth": item["ground_truth"],
+        "abstained": ans.abstained,
+        "answer": ans.answer,
+        "retrieved_doc_ids": ans.retrieved_doc_ids,
+        "retrieved_scopes": sorted({scopes.get(d, "?") for d in ans.retrieved_doc_ids}),
+        "cited_doc_ids": cited_doc_ids,
+        "cited_scopes": sorted({scopes.get(d, "?") for d in cited_doc_ids}),
+        "contexts": contexts,
+        "latency_ms": ans.latency_ms,
+        "tokens_in": ans.tokens_in,
+        "tokens_out": ans.tokens_out,
+        "model_version": ans.model_version,
+        "index_version": ans.index_version,
+    }
+
+
+def build_ragas_judge(settings):
+    """Best-effort RAGAS judge from the active provider. Raises on any missing wiring."""
+    from ragas.embeddings import LangchainEmbeddingsWrapper
+    from ragas.llms import LangchainLLMWrapper
+
+    provider = settings.llm_model.split(":", 1)[0]
+    if provider == "ollama":
+        from langchain_ollama import ChatOllama, OllamaEmbeddings
+
+        model = settings.llm_model.split(":", 1)[1]
+        emb = settings.embedding_model.split(":", 1)[1]
+        chat = ChatOllama(model=model, base_url=settings.ollama_base_url, temperature=0)
+        embeddings = OllamaEmbeddings(model=emb, base_url=settings.ollama_base_url)
+    elif provider == "openai":
+        from langchain_openai import ChatOpenAI, OpenAIEmbeddings
+
+        chat = ChatOpenAI(model=settings.llm_model.split(":", 1)[1], temperature=0)
+        embeddings = OpenAIEmbeddings(model=settings.embedding_model.split(":", 1)[1])
+    elif provider == "azure":
+        from azure.identity import DefaultAzureCredential, get_bearer_token_provider
+        from eki.adapters.azure_openai import AzureOpenAISettings
+        from langchain_openai import AzureChatOpenAI, AzureOpenAIEmbeddings
+
+        az = AzureOpenAISettings()
+        token = get_bearer_token_provider(
+            DefaultAzureCredential(), "https://cognitiveservices.azure.com/.default"
+        )
+        common = {
+            "azure_endpoint": az.endpoint.strip().rstrip("/"),
+            "api_version": az.api_version,
+            "azure_ad_token_provider": token,
+        }
+        chat = AzureChatOpenAI(
+            azure_deployment=settings.llm_model.split(":", 1)[1],
+            temperature=0,
+            **common,
+        )
+        embeddings = AzureOpenAIEmbeddings(
+            azure_deployment=settings.embedding_model.split(":", 1)[1], **common
+        )
+    else:
+        raise ValueError(f"No RAGAS judge for provider '{provider}'")
+    return LangchainLLMWrapper(chat), LangchainEmbeddingsWrapper(embeddings)
+
+
+def run_ragas(rows: list[dict], settings) -> tuple[dict | None, str]:
+    """Score answered sourceable rows with RAGAS. Returns (scores|None, status)."""
+    samples = [
+        {
+            "question": r["question"],
+            "answer": r["answer"],
+            "contexts": r["contexts"],
+            "ground_truth": r["ground_truth"],
+        }
+        for r in rows
+        if r["category"] == "sourceable" and not r["abstained"] and r["contexts"]
+    ]
+    if not samples:
+        return None, "no answered sourceable question with context"
+    try:
+        from datasets import Dataset
+        from ragas import evaluate
+        from ragas.metrics import answer_relevancy, context_precision, faithfulness
+
+        judge_llm, judge_emb = build_ragas_judge(settings)
+        result = evaluate(
+            Dataset.from_list(samples),
+            metrics=[faithfulness, answer_relevancy, context_precision],
+            llm=judge_llm,
+            embeddings=judge_emb,
+        )
+        scored = dict(
+            result
+        )  # EvaluationResult is a Mapping of metric name -> mean score
+        out = {k: float(scored[k]) for k in RAGAS_KEYS if k in scored}
+        return out, f"scored {len(samples)} sample(s)"
+    except Exception as exc:  # noqa: BLE001 - degrade without aborting the deterministic report
+        return None, f"skipped: {type(exc).__name__}: {exc}"
+
+
+def count_unit_test_failures() -> int | None:
+    """Run the suite from backend/ and return the failure count (None if pytest cannot run)."""
+    try:
+        proc = subprocess.run(
+            [sys.executable, "-m", "pytest", "-q"],
+            cwd=ROOT / "backend",
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except Exception:  # noqa: BLE001
+        return None
+    if proc.returncode == 0:
+        return 0
+    match = re.search(r"(\d+) failed", proc.stdout + proc.stderr)
+    return int(match.group(1)) if match else 1
+
+
+def make_offline_runtime(config: Path, scratch: Path):
+    """Fake embedder + test LLM over a freshly built temp index; no network."""
+    from pydantic_ai.models.test import TestModel
+
+    env = {
+        **os.environ,
+        "EKI_EMBEDDING_MODEL": "fake:eval-offline",
+        "PYTHONIOENCODING": "utf-8",
+    }
+    out = scratch / "index"
+    subprocess.run(
+        [
+            sys.executable,
+            "ingestion/build_index.py",
+            "--config",
+            str(config),
+            "--out",
+            str(out),
+            "--version",
+            "eval-offline",
+        ],
+        cwd=ROOT,
+        env=env,
+        check=True,
+        stdout=subprocess.DEVNULL,
+    )
+    settings = settings_from_yaml(
+        str(config), embedding_model="fake:eval-offline", index_dir=str(out)
+    )
+    runtime = build_runtime(settings, model=TestModel(custom_output_text="test"))
+    return runtime, settings
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument(
+        "--config", type=Path, default=ROOT / "evaluation/configs/A.yaml"
+    )
+    parser.add_argument("--providers", type=Path, default=None)
+    parser.add_argument("--index", type=Path, default=None, help="Snapshot to evaluate")
+    parser.add_argument(
+        "--tag", default="A", help="Report suffix, e.g. report_<tag>.json"
+    )
+    parser.add_argument(
+        "--offline", action="store_true", help="fake embedder + test LLM, no RAGAS"
+    )
+    parser.add_argument(
+        "--skip-ragas", action="store_true", help="skip the RAGAS judge"
+    )
+    parser.add_argument(
+        "--skip-tests", action="store_true", help="omit unit_test_failures from metrics"
+    )
+    args = parser.parse_args()
+
+    golden = load_golden_set(GOLDEN_SET)
+
+    if args.offline:
+        with tempfile.TemporaryDirectory(prefix="eki-eval-") as scratch:
+            runtime, settings = make_offline_runtime(args.config, Path(scratch))
+            scopes = doc_scope_map(runtime.index)
+            rows = [
+                asyncio.run(evaluate_question(runtime, item, scopes)) for item in golden
+            ]
+        mode = "offline-simulated"
+        ragas_scores, ragas_status = None, "skipped (offline)"
+    else:
+        settings = settings_from_yaml(
+            str(args.config),
+            providers=str(args.providers) if args.providers else None,
+            **({"index_dir": str(args.index)} if args.index else {}),
+        )
+        try:
+            runtime = build_runtime(settings)
+        except Exception:  # noqa: BLE001 - never leak endpoints/credentials into the report
+            raise SystemExit(
+                "Could not build the runtime. Check the index snapshot, the provider profile, "
+                "AZURE_OPENAI_ENDPOINT and Entra ID access."
+            ) from None
+        scopes = doc_scope_map(runtime.index)
+        rows = [
+            asyncio.run(evaluate_question(runtime, item, scopes)) for item in golden
+        ]
+        mode = f"live:{settings.embedding_model}+{settings.llm_model}"
+        if args.skip_ragas:
+            ragas_scores, ragas_status = None, "skipped (--skip-ragas)"
+        else:
+            ragas_scores, ragas_status = run_ragas(rows, settings)
+
+    unit_failures = None if args.skip_tests else count_unit_test_failures()
+    metrics = eval_metrics.build_metrics(rows, ragas_scores, unit_failures)
+
+    index_version = rows[0]["index_version"] if rows else None
+    model_version = rows[0]["model_version"] if rows else None
+    report = {
+        "checked_at_utc": datetime.now(UTC).isoformat(),
+        "tag": args.tag,
+        "mode": mode,
+        "config": str(args.config),
+        "providers": str(args.providers) if args.providers else None,
+        "index_dir": str(settings.index_dir),
+        "index_version": index_version,
+        "model_version": model_version,
+        "embedding_model": settings.embedding_model,
+        "prompt_style": settings.prompt_style,
+        "questions": len(golden),
+        "ragas_status": ragas_status,
+        "metrics": metrics,
+        "rows": rows,
+    }
+
+    REPORTS_DIR.mkdir(parents=True, exist_ok=True)
+    report_json = REPORTS_DIR / f"report_{args.tag}.json"
+    metrics_json = REPORTS_DIR / f"metrics_{args.tag}.json"
+    report_csv = REPORTS_DIR / f"report_{args.tag}.csv"
+
+    report_json.write_text(
+        json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    metrics_json.write_text(
+        json.dumps(metrics, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    csv_fields = [
+        "id",
+        "category",
+        "role",
+        "question",
+        "expected_doc_ids",
+        "abstained",
+        "retrieved_doc_ids",
+        "cited_doc_ids",
+        "latency_ms",
+        "tokens_in",
+        "tokens_out",
+    ]
+    with report_csv.open("w", encoding="utf-8", newline="") as fh:
+        writer = csv.DictWriter(fh, fieldnames=csv_fields, extrasaction="ignore")
+        writer.writeheader()
+        for r in rows:
+            writer.writerow(
+                {
+                    **r,
+                    "expected_doc_ids": "|".join(r["expected_doc_ids"]),
+                    "retrieved_doc_ids": "|".join(r["retrieved_doc_ids"]),
+                    "cited_doc_ids": "|".join(r["cited_doc_ids"]),
+                }
+            )
+
+    print(
+        json.dumps(
+            {"mode": mode, "ragas_status": ragas_status, "metrics": metrics}, indent=2
+        )
+    )
+    print(f"\nReports written to {REPORTS_DIR}")
+    if metrics["acl_leaks"] > 0:
+        print("ACL LEAK DETECTED", file=sys.stderr)
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

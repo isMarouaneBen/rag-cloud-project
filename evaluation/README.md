@@ -6,7 +6,28 @@
   `openai-compatible.yaml` (vLLM, LM Studio, LiteLLM), `openai.yaml`, `azure.yaml` (production).
   Remplacement par `--providers` ou `EKI_PROVIDERS` ; un index par profil d'embeddings.
 - `gate.yaml` : seuils du quality gate (§6.4)
-- `golden_set.csv` (J7), `run_eval.py` (J7), `reports/` (J7-J8)
+- `golden_set.csv` : 30 questions étiquetées (20 sourçables, 5 sans réponse, 5 accès interdit),
+  colonnes `id,category,question,role,expected_doc_ids,expected_scope,ground_truth,notes`
+- `run_eval.py` : exécute le golden set via la vraie chaîne QA (`eki.runtime.answer`), calcule
+  RAGAS (faithfulness, answer_relevancy, context_precision) + métriques déterministes
+  (citation accuracy, fuite ACL, latence p50/p95, tokens, abstention) et écrit le rapport.
+  Les scorers déterministes sont dans `eki.domain.eval_metrics` (purs, testés hors réseau).
+- `reports/` : artefacts `report_<tag>.json` (riche), `metrics_<tag>.json` (plat, lu par `eki gate`),
+  `report_<tag>.csv` (une ligne/question)
+- `compare.py` (J8) : lit `report_A`/`report_B`, écrit `comparison_AB.{md,json,csv,svg}` (tableau
+  comparatif, graphique à barres groupées et recommandation). Taxonomie d'erreurs par question dans
+  `eki.domain.error_analysis` (pure, testée). Méthode et choix de config : [`../docs/J8-benchmark.md`](../docs/J8-benchmark.md).
+
+Dépendances d'évaluation : `pip install -e "backend[dev,eval]"` (ragas, datasets, pandas) ; le juge
+RAGAS a besoin d'un wrapper langchain selon le fournisseur (`langchain-ollama` en local,
+`langchain-openai` pour OpenAI/Azure). Recette complète : [`../docs/J7-evaluation.md`](../docs/J7-evaluation.md).
+
+```bash
+python evaluation/run_eval.py --offline --tag A-offline --skip-tests   # plomberie CI, sans réseau
+python evaluation/run_eval.py --config evaluation/configs/A.yaml \
+    --providers evaluation/providers/local.yaml --index data/index/local-A --tag A   # baseline A (Ollama)
+eki gate evaluation/reports/metrics_A.json                              # applique le quality gate
+```
 
 Depuis ADR-003 : A reste dense ; B active l'hybride + rewriting + reranking et conserve son
 découpage différent. `configs/production.yaml` réutilise le snapshot A pour isoler les effets

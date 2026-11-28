@@ -1,0 +1,10 @@
+metric,A,B,delta_B_minus_A,winner
+faithfulness,,,,
+answer_relevancy,,,,
+context_precision,,,,
+citation_accuracy,0.0,0.0,0.0,
+abstention_accuracy,1.0,1.0,0.0,
+acl_leaks,0,0,0,
+latency_p50_ms,3,9,6,A
+latency_p95_ms,4,14,10,A
+tokens_total,7865,12000,4135,A

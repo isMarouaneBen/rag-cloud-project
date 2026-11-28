@@ -83,15 +83,39 @@ Ordre : J2-01 → J2-02/03/04 ; J2-05 peut avancer pendant la rédaction ; J2-06
 
 ## J7 — Golden set, script RAGAS, coûts
 
-- [ ] **A** `evaluation/golden_set.csv` : 30 questions (20 sourçables, 5 sans réponse, 5 accès interdit)
-- [ ] **M** `evaluation/run_eval.py` : RAGAS (faithfulness, response relevancy, context precision) via Azure OpenAI / Entra ID (ADR-002), + citation accuracy + ACL leakage + latence p50/p95 + tokens
-- [ ] Rapport baseline A en JSON/CSV dans `evaluation/reports/`
+État au 28/11/2026 : les trois livrables sont codés et vérifiés hors réseau (195 tests verts, ruff ok,
+run `--offline` : acl_leaks 0, abstention 1.0, `metrics.json` consommé par `eki gate`). La **vraie
+baseline A** (chiffres RAGAS réels) reste à produire sur Ollama puis à rejouer sur Azure (ADR-002).
+
+- [x] **A** `evaluation/golden_set.csv` : 30 questions (20 sourçables, 5 sans réponse, 5 accès interdit),
+  faits tirés du corpus réel ; la ligne G30 couvre la fixture d'injection PUB-INJECTION-001
+- [x] **M** `evaluation/run_eval.py` : RAGAS (faithfulness, answer_relevancy, context_precision) via le
+  profil fournisseur (Ollama maintenant = preuve simulée ; `azure.yaml` cible ADR-002), + citation
+  accuracy + ACL leakage + latence p50/p95 + tokens ; scorers purs dans `eki/domain/eval_metrics.py`
+  (10 tests). Mode `--offline` (fake + test, sans réseau) pour la CI
+- [~] **M** Rapport baseline A en JSON/CSV dans `evaluation/reports/` : plomberie validée
+  (`report_A-offline.*`). Reste à lancer `run_eval.py` sur Ollama (`--index data/index/local-A`)
+  pour les chiffres RAGAS réels, puis sur Azure une fois l'endpoint provisionné
+- Recette : [`J7-evaluation.md`](J7-evaluation.md)
 
 ## J8 — Variante B, benchmark, analyse d'erreurs
 
-- [ ] Évaluation config B ; tableau comparatif A/B ; graphiques
-- [ ] Analyse d'erreurs (retrieval miss / hallucination / hors sujet) ; biais du modèle juge documentés
-- [ ] Choix de la configuration retenue, expliqué
+État au 28/11/2026 : outillage codé et vérifié hors réseau (taxonomie d'erreurs `error_analysis.py`
++ 9 tests, `compare.py` → tableau + graphique SVG + recommandation ; run `--offline` A et B + compare
+OK, acl_leaks 0). Chiffres réels A/B à produire sur Ollama puis Azure. Méthode et critères de choix :
+[`J8-benchmark.md`](J8-benchmark.md).
+
+- [~] Évaluation config B ; tableau comparatif A/B ; graphiques : `compare.py` produit
+  `comparison_AB.{md,json,csv,svg}` (barres groupées qualité, 2 séries validées colorblind-safe).
+  Reste à lancer `run_eval.py` sur B (Ollama `--index data/index/local-B`) pour les vrais chiffres
+- [~] Analyse d'erreurs (retrieval miss / hallucination / hors sujet) : taxonomie par question dans
+  `eki/domain/error_analysis.py` (`acl_leak`/`off_topic`/`retrieval_miss`/`over_abstention`/
+  `hallucination`/`correct`/`correct_abstention`), agrégée par config dans le comparatif ; biais du
+  juge documentés dans `J8-benchmark.md`. Reste à commenter les erreurs réelles
+- [ ] Choix de la configuration retenue, expliqué : critères posés dans `J8-benchmark.md` §Décision
+  (acl_leaks=0 éliminatoire → latence → métriques gatées → coût → A si égalité) ; décision finale à
+  consigner une fois les chiffres réels obtenus
+- Recette : [`J8-benchmark.md`](J8-benchmark.md)
 
 ## J9 — Docker, tests e2e, assainissement des logs
 
