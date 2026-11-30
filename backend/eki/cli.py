@@ -42,6 +42,9 @@ def ingest(
     corpus: Path | None = typer.Option(None, help="Corpus root (data/corpus)"),
     out: Path | None = typer.Option(None, help="Index output directory"),
     version: str | None = typer.Option(None, help="Index version label (default: timestamp)"),
+    storage: str = typer.Option(
+        "local", "--storage", help="Storage backend for the corpus and the snapshot: local | azure"
+    ),
 ) -> None:
     """Build the per-scope FAISS indexes and the manifest from the corpus folder."""
     from eki.adapters.embeddings import build_embedder
@@ -61,8 +64,9 @@ def ingest(
             return split_front_matter(path.read_text(encoding="utf-8"))[0]
         return {}
 
+    sources = list(list_sources(s.corpus_dir))
     report = run_ingest(
-        list_sources(s.corpus_dir),
+        sources,
         parser_for=parser_for,
         embedder=embedder,
         index=index,
@@ -86,6 +90,35 @@ def ingest(
     (s.index_dir / "ingestion_report.json").write_text(
         report.model_dump_json(indent=2), encoding="utf-8"
     )
+    if storage == "azure":
+        from eki.adapters.storage.azure_blob import AzureBlobSettings, AzureBlobStorage
+
+        blob_settings = AzureBlobSettings()
+        if not blob_settings.endpoint:
+            raise RuntimeError(
+                "Azure blob storage requires AZURE_STORAGE_BLOB_ENDPOINT "
+                "(Terraform output storage_blob_endpoint)."
+            )
+        corpus_blob = AzureBlobStorage(
+            blob_settings.endpoint, container=blob_settings.corpus_container
+        )
+        for scope, path in sources:
+            corpus_blob.upload_file(f"{scope.value}/{path.name}", path.read_bytes())
+        snapshot_blob = AzureBlobStorage(
+            blob_settings.endpoint, container=blob_settings.index_container
+        )
+        snapshot_files = [
+            f.name
+            for f in sorted(s.index_dir.iterdir())
+            if f.is_file()
+            and (
+                f.name == "manifest.json" or f.name.endswith(".faiss") or f.name.endswith(".jsonl")
+            )
+        ]
+        for name in snapshot_files:
+            snapshot_blob.upload_file(
+                f"{index.index_version}/{name}", (s.index_dir / name).read_bytes()
+            )
     typer.echo(f"index {index.index_version} -> {s.index_dir}")
     typer.echo(f"documents: {report.n_documents}  chunks: {report.chunks_per_scope}")
     if report.issues:

@@ -13,4 +13,8 @@ def build_embedder(spec: str, ollama_base_url: str = "http://localhost:11434") -
         from eki.adapters.embeddings.ollama import OllamaEmbedder
 
         return OllamaEmbedder(model=model or "bge-m3", base_url=ollama_base_url)
-    raise ValueError(f"Unknown embedding provider '{provider}' in '{spec}' (ollama|fake)")
+    if provider == "azure":
+        from eki.adapters.embeddings.azure import AzureEmbedder
+
+        return AzureEmbedder(deployment=model or "embeddings")
+    raise ValueError(f"Unknown embedding provider '{provider}' in '{spec}' (ollama|fake|azure)")

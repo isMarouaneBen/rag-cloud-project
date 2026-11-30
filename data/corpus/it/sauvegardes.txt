@@ -1,0 +1,7 @@
+Contrôle des sauvegardes de démonstration
+
+Dans l'environnement fictif Atlas Nova Services, les sauvegardes des espaces partagés sont planifiées chaque nuit à 22 h, heure de Casablanca, avec une rétention de trente jours. Le responsable IT consulte le rapport de la nuit avant 10 h le jour ouvré suivant.
+
+Un échec crée un ticket P2 portant le nom du traitement, la date et le code d'erreur. Les secrets et les données sauvegardées ne sont jamais copiés dans le ticket. Une relance manuelle est enregistrée avec son résultat.
+
+Un exercice de restauration est effectué le premier mercredi de chaque mois dans un espace isolé. Le procès-verbal indique le fichier témoin, la date de sauvegarde et le résultat de lecture. Seul un test de restauration réussi valide la lisibilité ; un statut de sauvegarde vert ne suffit pas.
