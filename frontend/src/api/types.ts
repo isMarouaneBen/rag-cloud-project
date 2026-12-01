@@ -36,7 +36,7 @@ export interface Answer {
   retrieved_doc_ids: string[];
   tokens_in: number;
   tokens_out: number;
-  retrieval_trace?: RetrievalTrace | null;
+  retrieval_trace: RetrievalTrace | null;
 }
 
 export interface TokenResponse {

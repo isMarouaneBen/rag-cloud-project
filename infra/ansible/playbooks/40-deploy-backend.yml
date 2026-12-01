@@ -5,8 +5,7 @@
 #   -e eki_vm_host=<public-dns-name>
 # The Terraform VM (infra/terraform/vm.tf) is optional and not required by this playbook.
 #
-# Local prerequisite: `cd frontend && npm ci && npm run build` and an Azure index
-# snapshot in data/index/A (built with EKI_EMBEDDING_MODEL=azure:embeddings).
+# The source build uses the Azure snapshot in data/index/A and builds React in Docker.
 - name: Resolve the deployment host
   hosts: localhost
   gather_facts: false
@@ -52,23 +51,20 @@
     app_dir: /opt/eki
     index_snapshot: data/index/A
   tasks:
-    - name: Ensure the local frontend build and Azure index exist
+    - name: Check the Azure snapshot for the source build
       ansible.builtin.stat:
-        path: "{{ playbook_dir }}/../../../{{ item }}"
+        path: "{{ playbook_dir }}/../../../{{ index_snapshot }}/manifest.json"
       delegate_to: localhost
       become: false
-      register: local_artifacts
-      loop:
-        - frontend/dist/index.html
-        - "{{ index_snapshot }}/manifest.json"
+      register: index_manifest
+      when: eki_backend_image is not defined
 
-    - name: Fail before touching the VM when an artifact is missing
+    - name: Require the Azure index before building the image
       ansible.builtin.assert:
         that:
-          - local_artifacts.results | selectattr('stat.exists', 'equalto', true) | list | length == 2
-        fail_msg: >-
-          Missing build artifact. Run `cd frontend && npm ci && npm run build` and make sure
-          {{ index_snapshot }}/manifest.json exists (Azure embeddings index).
+          - index_manifest.stat.exists
+        fail_msg: "Build the Azure embeddings snapshot in {{ index_snapshot }} before deploying."
+      when: eki_backend_image is not defined
 
     - name: Ensure Docker is installed
       ansible.builtin.apt:
@@ -105,6 +101,7 @@
         dest: "{{ app_dir }}/backend/"
 
     - name: Copy Dockerfile and build context metadata
+      when: eki_backend_image is not defined
       ansible.builtin.copy:
         src: "{{ playbook_dir }}/../../../{{ item }}"
         dest: "{{ app_dir }}/{{ item }}"
@@ -113,22 +110,35 @@
         - .dockerignore
 
     - name: Copy the Azure index snapshot
+      when: eki_backend_image is not defined
       ansible.builtin.copy:
         src: "{{ playbook_dir }}/../../../{{ index_snapshot }}/"
         dest: "{{ app_dir }}/{{ index_snapshot }}/"
 
-    - name: Copy evaluation configurations
+    - name: Copy the RAG configurations and provider profiles
+      when: eki_backend_image is not defined
       ansible.builtin.copy:
-        src: "{{ playbook_dir }}/../../../evaluation/configs/"
-        dest: "{{ app_dir }}/evaluation/configs/"
+        src: "{{ playbook_dir }}/../../../evaluation/{{ item }}/"
+        dest: "{{ app_dir }}/evaluation/{{ item }}/"
+      loop: [configs, providers]
 
-    - name: Copy the built frontend and its nginx configuration
+    - name: Copy the frontend sources for the Docker build
+      when: eki_backend_image is not defined
       ansible.builtin.copy:
-        src: "{{ playbook_dir }}/../../../{{ item.src }}"
-        dest: "{{ app_dir }}/{{ item.dest }}"
+        src: "{{ playbook_dir }}/../../../frontend/{{ item }}"
+        dest: "{{ app_dir }}/frontend/{{ item }}"
       loop:
-        - { src: frontend/dist/, dest: frontend/dist/ }
-        - { src: frontend/nginx.conf, dest: frontend/nginx.conf }
+        - src/
+        - index.html
+        - package.json
+        - package-lock.json
+        - tsconfig.json
+        - vite.config.ts
+
+    - name: Copy the HTTPS proxy configuration
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../../../frontend/nginx.conf"
+        dest: "{{ app_dir }}/frontend/nginx.conf"
 
     - name: Configure the certificate hostname
       ansible.builtin.replace:
@@ -195,7 +205,7 @@
         mode: "0640"
         content: |
           EKI_ENV=prod
-          EKI_CONFIG=evaluation/configs/A.yaml
+          EKI_CONFIG=evaluation/configs/production.yaml
           EKI_INDEX_DIR=/app/data/index/current
           EKI_LLM_MODEL=azure:chat
           EKI_EMBEDDING_MODEL=azure:embeddings
@@ -231,7 +241,9 @@
       delegate_to: localhost
       become: false
       register: public_health
-      failed_when: public_health.status != 200 or not public_health.json.frontend
+      failed_when: >-
+        public_health.status != 200 or not public_health.json.frontend
+        or public_health.json.retrieval_mode != 'hybrid'
 
     - name: Stop the legacy public backend after HTTPS verification
       ansible.builtin.shell: |

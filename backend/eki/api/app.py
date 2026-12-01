@@ -1,4 +1,4 @@
-"""FastAPI application factory: one runtime (FAISS, embeddings, generation) built at startup."""
+"""FastAPI application factory. One runtime (FAISS + BM25 + LLM stages) built at startup."""
 
 import logging
 import os
@@ -11,16 +11,15 @@ from eki.api.errors import register_error_handlers
 from eki.api.middleware import register_middleware
 from eki.api.routers import auth, health, query
 from eki.api.settings import ApiSettings
-from eki.config import Settings, settings_from_yaml
-from eki.runtime import Runtime, build_runtime
+from eki.config import Settings
+from eki.runtime import Runtime, build_runtime, load_settings
 
 logger = logging.getLogger("eki.api")
 
 
 def settings_from_env() -> Settings:
-    """Docker path: EKI_CONFIG names the YAML, EKI_INDEX_DIR the snapshot."""
-    config = os.environ.get("EKI_CONFIG")
-    return settings_from_yaml(config) if config else Settings()
+    """Docker path: EKI_CONFIG / EKI_PROVIDERS name the YAMLs, EKI_INDEX_DIR the snapshot."""
+    return load_settings(os.environ.get("EKI_CONFIG"), os.environ.get("EKI_PROVIDERS"))
 
 
 def create_app(
@@ -39,10 +38,11 @@ def create_app(
         app.state.runtime = runtime if runtime is not None else build_runtime(settings)
         rt: Runtime = app.state.runtime
         logger.info(
-            "runtime ready: index=%s llm=%s embeddings=%s frontend=%s",
+            "runtime ready: index=%s llm=%s embeddings=%s mode=%s frontend=%s",
             rt.index.index_version,
             rt.settings.llm_model,
             rt.settings.embedding_model,
+            rt.settings.retrieval.mode,
             app.state.frontend_mounted,
         )
         yield
@@ -50,11 +50,7 @@ def create_app(
     app = FastAPI(
         title="Enterprise Knowledge Intelligence",
         version="0.1.0",
-        docs_url="/docs",
-        description=(
-            "Sign in with POST /auth/login. Copy access_token into Authorize, "
-            "then submit a question to POST /api/query. GET /health reports the loaded index."
-        ),
+        docs_url="/docs" if api.env != "prod" else None,
         redoc_url=None,
         lifespan=lifespan,
     )

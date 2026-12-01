@@ -1,0 +1,25 @@
+# Production-oriented candidate, not a production-readiness certification.
+# Reuses A's snapshot to isolate retrieval changes from chunking changes.
+providers: ../providers/azure.yaml
+chunk_size: 450
+chunk_overlap: 50
+top_k: 5
+prompt_style: strict
+min_score: 0.35  # Original-query cosine only, for conservative degraded mode.
+index_dir: data/index/A
+retrieval:
+  mode: hybrid
+  candidate_k: 20
+  rrf_k: 60
+  rewrite: true
+  max_rewrites: 2
+  rerank: true
+  rerank_candidates: 12
+  min_relevance_grade: 2
+  max_query_chars: 2000
+  max_context_chars: 12000
+  max_chunks_per_doc: 2
+  rewrite_timeout_s: 4
+  retrieval_timeout_s: 15
+  rerank_timeout_s: 8
+  generation_timeout_s: 30

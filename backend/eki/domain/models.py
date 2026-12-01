@@ -5,8 +5,9 @@ Field names follow the cahier des charges: §4.1 (document metadata) and §5.3 (
 
 from datetime import UTC, datetime
 from enum import StrEnum
+from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class Scope(StrEnum):
@@ -54,6 +55,52 @@ class Chunk(BaseModel):
 class ScoredChunk(BaseModel):
     chunk: Chunk
     score: float
+    score_kind: Literal["cosine", "bm25", "rrf"] = "cosine"
+    dense_score: float | None = None
+    lexical_score: float | None = None
+    relevance_grade: int | None = None
+
+
+class RetrievalOptions(BaseModel):
+    """Bounded retrieval stages; fusion scores are never treated as confidence."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    mode: Literal["dense", "hybrid"] = "hybrid"
+    candidate_k: int = Field(default=20, ge=1, le=100)
+    rrf_k: int = Field(default=60, ge=1)
+    rewrite: bool = True
+    max_rewrites: int = Field(default=2, ge=0, le=3)
+    rerank: bool = True
+    rerank_candidates: int = Field(default=12, ge=1, le=30)
+    min_relevance_grade: int = Field(default=2, ge=1, le=3)
+    max_query_chars: int = Field(default=2000, ge=1, le=10000)
+    max_context_chars: int = Field(default=12000, ge=256, le=60000)
+    max_chunks_per_doc: int = Field(default=2, ge=1, le=10)
+    rewrite_timeout_s: float = Field(default=4, gt=0, allow_inf_nan=False)
+    retrieval_timeout_s: float = Field(default=15, gt=0, allow_inf_nan=False)
+    rerank_timeout_s: float = Field(default=8, gt=0, allow_inf_nan=False)
+    generation_timeout_s: float = Field(default=30, gt=0, allow_inf_nan=False)
+
+
+class RetrievalTrace(BaseModel):
+    """Operational metadata only: no query text, document contents or credentials."""
+
+    mode: str = "dense"
+    query_count: int = 1
+    candidates: int = 0
+    context_chunks: int = 0
+    context_chars: int = 0
+    reranked: bool = False
+    fallbacks: list[str] = Field(default_factory=list)
+    stage_ms: dict[str, int] = Field(default_factory=dict)
+    tokens_in: int = 0
+    tokens_out: int = 0
+
+
+class RetrievalResult(BaseModel):
+    hits: list[ScoredChunk] = Field(default_factory=list)
+    trace: RetrievalTrace = Field(default_factory=RetrievalTrace)
 
 
 class Citation(BaseModel):
@@ -76,6 +123,7 @@ class Answer(BaseModel):
     retrieved_doc_ids: list[str] = Field(default_factory=list)
     tokens_in: int = 0
     tokens_out: int = 0
+    retrieval_trace: RetrievalTrace | None = None
 
 
 class IngestionIssue(BaseModel):

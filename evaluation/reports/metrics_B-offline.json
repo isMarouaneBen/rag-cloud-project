@@ -1,0 +1,12 @@
+{
+  "citation_accuracy": 0.0,
+  "acl_leaks": 0,
+  "abstention_accuracy": 1.0,
+  "latency_p50_ms": 9,
+  "latency_p95_ms": 14,
+  "tokens_in_total": 11970,
+  "tokens_out_total": 30,
+  "tokens_total": 12000,
+  "tokens_avg_per_query": 400.0,
+  "cost_usd": 0.0
+}

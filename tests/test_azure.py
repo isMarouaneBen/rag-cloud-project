@@ -3,9 +3,10 @@ from unittest.mock import Mock
 
 import numpy as np
 import pytest
-from eki.adapters.embeddings import azure as azure_openai_module
+from eki.adapters import azure_openai
 from eki.adapters.embeddings import build_embedder
 from eki.adapters.embeddings.azure import AzureEmbedder
+from eki.adapters.llm.pydantic_ai import build_model
 
 
 def row(index, value=2.0, dims=1536):
@@ -70,9 +71,7 @@ def test_azure_missing_endpoint_fails_before_credentials(
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("AZURE_OPENAI_ENDPOINT", endpoint)
     credential = Mock()
-    monkeypatch.setattr(
-        "eki.adapters.embeddings.azure.DefaultAzureCredential", credential
-    )
+    monkeypatch.setattr(azure_openai, "DefaultAzureCredential", credential)
     with pytest.raises(ValueError, match="Terraform output openai_endpoint"):
         build_embedder("azure:embeddings")
     credential.assert_not_called()
@@ -90,13 +89,10 @@ def test_azure_dotenv_endpoint_and_entra_only(monkeypatch, tmp_path):
     token_provider = Mock(return_value="unit-test-token")
     provider_factory = Mock(return_value=token_provider)
     monkeypatch.setattr(
-        "eki.adapters.embeddings.azure.DefaultAzureCredential",
-        Mock(return_value=credential),
+        azure_openai, "DefaultAzureCredential", Mock(return_value=credential)
     )
-    monkeypatch.setattr(
-        "eki.adapters.embeddings.azure.get_bearer_token_provider", provider_factory
-    )
-    options = azure_openai_module._client_options()
+    monkeypatch.setattr(azure_openai, "get_bearer_token_provider", provider_factory)
+    options = azure_openai._client_options()
     assert "api_key" not in options
     assert options["azure_endpoint"] == "https://eki-test.openai.azure.com"
     assert options["api_version"] == "2024-10-21"
@@ -104,13 +100,56 @@ def test_azure_dotenv_endpoint_and_entra_only(monkeypatch, tmp_path):
     provider_factory.assert_called_once_with(
         credential, "https://cognitiveservices.azure.com/.default"
     )
-    token_provider.assert_not_called()
+    token_provider.assert_not_called()  # Authentication is deferred to a real request.
 
 
-def test_azure_factory_uses_azure_embedder(monkeypatch, tmp_path):
+@pytest.mark.asyncio
+async def test_azure_factory_and_chat_use_keyless_clients(monkeypatch, tmp_path):
+    import httpx2
+    from openai import AsyncAzureOpenAI, AzureOpenAI
+
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("AZURE_OPENAI_ENDPOINT", "https://eki-test.openai.azure.com/")
-    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.setenv("AZURE_OPENAI_API_KEY", "must-not-be-used")
+    monkeypatch.setattr(azure_openai, "DefaultAzureCredential", Mock())
+    monkeypatch.setattr(
+        azure_openai, "get_bearer_token_provider", Mock(return_value=lambda: "test")
+    )
+    requests = []
+
+    def respond(request):
+        requests.append(request)
+        assert request.headers["Authorization"] == "Bearer test"
+        assert "api-key" not in request.headers
+        return httpx2.Response(
+            200, json={"data": [{"index": 0, "embedding": row(0).embedding}]}
+        )
+
+    monkeypatch.setattr(
+        azure_openai,
+        "AzureOpenAI",
+        lambda **kwargs: AzureOpenAI(
+            **kwargs, http_client=httpx2.Client(transport=httpx2.MockTransport(respond))
+        ),
+    )
+    monkeypatch.setattr(
+        azure_openai,
+        "AsyncAzureOpenAI",
+        lambda **kwargs: AsyncAzureOpenAI(
+            **kwargs,
+            http_client=httpx2.AsyncClient(transport=httpx2.MockTransport(respond)),
+        ),
+    )
     embedder = build_embedder("azure:embeddings")
-    assert embedder.model_name == "azure:embeddings"
-    assert embedder.dims == 1536
+    assert embedder.model_name == "azure:embeddings" and embedder.dims == 1536
+    assert len(embedder.embed(["bonjour"])[0]) == 1536
+    model = build_model("azure:chat")
+    assert model.model_name == "chat" and model.client.api_key != "must-not-be-used"
+    await model.client.chat.completions.create(
+        model="chat", messages=[{"role": "user", "content": "test"}]
+    )
+    assert len(requests) == 2
+    assert "/deployments/embeddings/" in str(requests[0].url)
+    assert "/deployments/chat/" in str(requests[1].url)
+    embedder._client.close()
+    await model.client.close()

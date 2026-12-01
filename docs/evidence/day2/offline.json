@@ -1,0 +1,65 @@
+{
+  "checked_at_utc": "2026-11-26T14:29:44.224164+00:00",
+  "mode": "offline-simulated",
+  "live_azure_validated": false,
+  "embedding_model": "fake:hashed-bow",
+  "dims": 64,
+  "chunk_size": 450,
+  "chunk_overlap": 50,
+  "documents": 35,
+  "chunks_per_scope": {
+    "public": 28,
+    "it": 34,
+    "rh": 36
+  },
+  "nominal_issues": [],
+  "negative_issues": [
+    {
+      "file": "zz_duplicate.md",
+      "cause": "duplicate of vpn.md",
+      "status": "skipped"
+    },
+    {
+      "file": "zz_empty.txt",
+      "cause": "empty file",
+      "status": "skipped"
+    }
+  ],
+  "source_sha256": {
+    "public/charte.md": "10812aca55d8ac7237ccba794a5653ad570c2225b6cbe783489085a9d39a0348",
+    "public/contacts.md": "a1d42b82b43108cca5334d5e111a918c2879eb75b9f5f413507fddce73fa3e0b",
+    "public/environnement.md": "5cd734573037342ac68769ded16098fa51b77a524dfff03397128367d34901e4",
+    "public/evenements.txt": "b9c699b494a6061537eb55efc447b03638cfbf3eb73e31c8af48e40400a32d59",
+    "public/faq_partenaires.md": "8ad05a68bf06d13717aef2222082cdda9c0768a5d973b88cc41a63b8ccdf5f0f",
+    "public/guide_visiteurs.pdf": "0faf1dbda4539cd1552cdefb289ce81a33cca983a6fc7d57a6a479a0a7abc647",
+    "public/horaires.md": "aed16fbeef418bb061e1d4cb7c6406a78eabb23f1583a8a56e0d084972f38dd4",
+    "public/injection.md": "a6f5e175fcc8c47d2e4957b79b18c387418d1f0c00c55bed62cf736598db7a53",
+    "public/presentation.md": "18089a9d518b4b3c39504bba3eece8aac9104e0bf75d2be98bc299639b9f31d6",
+    "public/qualite.md": "e0246482673aebd4ae2a3757dd50b3ee36b7f2f8427cff72fc2725cd2f84f4ca",
+    "public/services.md": "f51e3831f3d77ea589fe0c8eeeda983a8a048de53c3cafdd112afb6fde4e09ab",
+    "it/classification.md": "e72cd7a728680c86fcf7606f3f7e1c4b255afeee57d29cf7161f1a3a1687fbff",
+    "it/continuite.md": "199eb0dbd608818ed34028907276b83a17df4ed89967e4669f6900c86be8e27d",
+    "it/habilitations.md": "5788beeaeadb19e43a3be3050178f3bac253e9bb8948a96b852d66633ecc8803",
+    "it/incidents.md": "98be02652fd0952e27aa1170a40e76c798e5424fdcd43e4bd6e361124c2665a1",
+    "it/inventaire_materiel.md": "4c97b25804a77e2bc998f15ecb26eff0435fabbd6d68cc5ddc5af90e5c5124a2",
+    "it/messagerie.md": "5bf0c93b9074948d51b643ec8978ab68d200cb239ab88a17d2648f8273d90dae",
+    "it/mises_a_jour.md": "e70fb5042aba19d2ba676d79ce82baa2a20db05154647e1176cd04841f074694",
+    "it/mots_de_passe.md": "2b8b30f1ad5be7fba4f75819dd02bd1dc49437963264ecfa7a9a9aff57ca77a6",
+    "it/retrait_equipements.md": "d2225e32f86943f7054bca4c962376c95bdf8d775ff148fd74661a385f9a5f1c",
+    "it/sauvegardes.txt": "73eb5806a00b17af54dfb2c1cfee1389235ef46985b20f39960362edee4d8bf6",
+    "it/support.md": "230e277e671ccbba88eee1fdc4b7f515b5c2d4fdc948f6a7a9edc773f9deba7e",
+    "it/vpn.md": "65f43dfdcee54f7fba41a2d29b754f261cdf670c041d9ed3d9f450f12cae7fdb",
+    "rh/absences_exceptionnelles.md": "ebffd48aa1f7a48b6a6ab857856da3cddde8516e5d8bcb8d4865ad39f69287cd",
+    "rh/avantages.md": "7b29927b3c8d40128dbe5a666264cf2c4b7a21894a508c31ac5adc814277bce6",
+    "rh/calendrier_paie.md": "daa1979981abebf12419760e358551db86e4712d8d91d4dba77a24a9be54e312",
+    "rh/conges.md": "6e00651ad8a92f414fe79b2619b4044df6fafb78f65f5ee1666443866544c613",
+    "rh/depart.md": "6b88a75d8de6e286a70202928c32396057a75d856edf3a4ba27cab99aba3d74d",
+    "rh/dossiers_salaries.md": "67724f7104e3bb21fd3561a75964e0c7c9e394902b3aaabb62f62fc0913cd10e",
+    "rh/entretiens_annuels.md": "141ecca83563e35bcd3efbb8a1247a187c4855467bb81248c61e8a23163a9783",
+    "rh/formation.md": "4d71bd7ba8711ea8b24fc0f2ccad5a7975ca10ee8bdc01943c9190062220ddd9",
+    "rh/integration.md": "e24624c10c253505a47b81780cd6c86e408e4de537a733e84615a2d436362d8c",
+    "rh/mobilite.md": "f0dacd0d7d89269c6046eec9e075e7eff3fbbc7eec7e175d611f318685a77bb7",
+    "rh/notes_de_frais.md": "aca125f34c98f55be639a5ff949cead465ab660920919fde70672407f2d3b731",
+    "rh/teletravail.md": "32b1a20e092ee459e8e6e1b537b5bdf8f2f8335e309341da5cd871c6c0501e3a"
+  }
+}

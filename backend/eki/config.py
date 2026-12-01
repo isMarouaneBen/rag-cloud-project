@@ -3,6 +3,7 @@
 No secret lives here: secrets (JWT key, Azure keys) are read from the environment only.
 """
 
+import os
 from pathlib import Path
 from typing import Any, Literal, Self
 
@@ -10,28 +11,43 @@ import yaml
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from eki.domain.models import RetrievalOptions
+
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="EKI_", env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_prefix="EKI_", env_file=".env", extra="ignore", env_nested_delimiter="__"
+    )
+
+    # Provider profile (evaluation/providers/*.yaml). The experiment YAML names it with
+    # `providers:`; the CLI `--providers` flag or EKI_PROVIDERS overrides it. The domain only
+    # sees "<provider>:<model>" specs, so switching local <-> cloud is a YAML change.
+    providers: Path | None = None
 
     # LLM: "<provider>:<model>", provider in {ollama, azure, openai, test}
     llm_model: str = "ollama:qwen2.5:7b-instruct"
+    rewrite_model: str | None = None  # None inherits llm_model.
+    rerank_model: str | None = None
     ollama_base_url: str = "http://localhost:11434"
+    # OpenAI-compatible endpoint for "openai:" specs: OpenAI itself when None, otherwise vLLM,
+    # LM Studio, LiteLLM... Credentials stay in OPENAI_API_KEY.
+    openai_base_url: str | None = None
     llm_timeout_s: float = Field(default=30.0, gt=0, allow_inf_nan=False)
     llm_temperature: float = 0.0
     llm_max_retries: int = Field(default=1, ge=0)
 
-    # Embeddings: "<provider>:<model>", provider in {ollama, fake}
+    # Explicit providers: local Ollama, direct OpenAI, Azure OpenAI, or offline test fake.
     embedding_model: str = "ollama:bge-m3"
 
     # Retrieval
-    top_k: int = Field(default=3, gt=0)
+    top_k: int = Field(default=3, gt=0, le=30)
     min_score: float = Field(default=0.35, ge=-1, le=1, allow_inf_nan=False)
     prompt_style: Literal["simple", "strict"] = "simple"
+    retrieval: RetrievalOptions = Field(default_factory=RetrievalOptions)
 
     # Paths
     corpus_dir: Path = Path("data/corpus")
-    index_dir: Path = Path("data/index/current")
+    index_dir: Path = Path("data/index/local")
 
     # Ingestion
     chunk_size: int = Field(default=450, gt=0)
@@ -56,9 +72,51 @@ def load_yaml(path: str | Path) -> dict[str, Any]:
     return data
 
 
-def settings_from_yaml(path: str | Path, **overrides: Any) -> Settings:
-    """Precedence: explicit overrides > environment > .env > YAML > defaults."""
+def _resolve_providers(
+    config_path: Path, values: dict[str, Any], providers: str | Path | None
+) -> Path | None:
+    """Provider profile: explicit argument > EKI_PROVIDERS > `providers:` key of the YAML.
+
+    The YAML key is resolved relative to the config file; the two others relative to the cwd.
+    """
+    declared = values.pop("providers", None)
+    if providers is not None:
+        return Path(providers)
+    if os.environ.get("EKI_PROVIDERS"):
+        return Path(os.environ["EKI_PROVIDERS"])
+    if declared is None:
+        return None
+    declared = Path(declared)
+    return declared if declared.is_absolute() else (config_path.parent / declared)
+
+
+def deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
+    """Recursive dict merge: nested mappings (e.g. `retrieval:`) merge key by key."""
+    merged = dict(base)
+    for key, value in override.items():
+        if isinstance(value, dict) and isinstance(merged.get(key), dict):
+            merged[key] = deep_merge(merged[key], value)
+        else:
+            merged[key] = value
+    return merged
+
+
+def settings_from_yaml(
+    path: str | Path, providers: str | Path | None = None, **overrides: Any
+) -> Settings:
+    """Precedence: overrides > environment > .env > experiment YAML > provider YAML > defaults.
+
+    The experiment YAML (chunking, top_k, retrieval pipeline) and the provider YAML (which LLM,
+    which embedder, endpoints, timeouts) are kept apart so one experiment runs unchanged against
+    a local model or a cloud deployment.
+    """
+    path = Path(path)
     values = load_yaml(path)
+    profile = _resolve_providers(path, values, providers)
+    if profile is not None:
+        provider_values = load_yaml(profile)
+        provider_values.pop("providers", None)
+        values = {**deep_merge(provider_values, values), "providers": profile}
 
     class ConfiguredSettings(Settings):
         @classmethod

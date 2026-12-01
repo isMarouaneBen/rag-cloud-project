@@ -1,5 +1,4 @@
 import asyncio
-from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request
 
@@ -26,10 +25,12 @@ router = APIRouter()
 async def query(
     body: QueryRequest,
     request: Request,
-    user: Annotated[TokenClaims, Depends(get_current_user)],
-    settings: Annotated[ApiSettings, Depends(get_api_settings)],
+    user: TokenClaims = Depends(get_current_user),
+    settings: ApiSettings = Depends(get_api_settings),
 ) -> Answer:
     rt: Runtime = request.app.state.runtime
+    if len(body.question) > rt.settings.retrieval.max_query_chars:
+        raise ApiError(400, "validation_error", "question: trop longue")
     try:
         # The role comes from the verified token only; the body cannot carry one.
         return await asyncio.wait_for(

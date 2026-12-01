@@ -1,9 +1,12 @@
 # Configuration B - candidate (cahier des charges §6.2)
+providers: ../providers/azure.yaml
 chunk_size: 700
 chunk_overlap: 100
 top_k: 5
 prompt_style: strict
 min_score: 0.35
 index_dir: data/index/B
-llm_model: "ollama:qwen2.5:7b-instruct"
-embedding_model: "ollama:bge-m3"
+retrieval:
+  mode: hybrid
+  rewrite: true
+  rerank: true

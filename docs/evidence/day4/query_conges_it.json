@@ -1,0 +1,36 @@
+{
+  "answer": "Je ne trouve pas de preuve suffisante dans les documents auxquels vous avez accès. Essayez de reformuler votre question ou de préciser le document concerné.",
+  "citations": [],
+  "abstained": true,
+  "trace_id": "fca2ed8356f0",
+  "latency_ms": 18709,
+  "model_version": "ollama:qwen2.5:7b-instruct",
+  "index_version": "day3-local-A",
+  "retrieved_doc_ids": [
+    "IT-004",
+    "IT-005",
+    "IT-010",
+    "PUB-001"
+  ],
+  "tokens_in": 826,
+  "tokens_out": 27,
+  "retrieval_trace": {
+    "mode": "hybrid",
+    "query_count": 2,
+    "candidates": 40,
+    "context_chunks": 5,
+    "context_chars": 2048,
+    "reranked": false,
+    "fallbacks": [
+      "rerank_failed"
+    ],
+    "stage_ms": {
+      "rewrite": 1871,
+      "retrieval": 6105,
+      "rerank": 9567,
+      "generation": 1164
+    },
+    "tokens_in": 108,
+    "tokens_out": 21
+  }
+}

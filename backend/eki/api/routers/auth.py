@@ -1,5 +1,4 @@
 from datetime import timedelta
-from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request
 
@@ -17,9 +16,7 @@ router = APIRouter()
     responses={400: {"model": ErrorResponse}, 401: {"model": ErrorResponse}},
 )
 async def login(
-    body: LoginRequest,
-    request: Request,
-    settings: Annotated[ApiSettings, Depends(get_api_settings)],
+    body: LoginRequest, request: Request, settings: ApiSettings = Depends(get_api_settings)
 ) -> TokenResponse:
     role = authenticate(body.username, body.password, settings)
     if role is None:

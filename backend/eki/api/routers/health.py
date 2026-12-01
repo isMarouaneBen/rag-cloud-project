@@ -14,7 +14,7 @@ async def health(request: Request) -> HealthResponse:
         index_version=rt.index.index_version,
         embedding_model=rt.settings.embedding_model,
         llm_model=rt.settings.llm_model,
-        retrieval_mode="dense",
+        retrieval_mode=rt.settings.retrieval.mode,
         chunks_per_scope={scope.value: rt.index.count(scope) for scope in Scope},
         frontend=bool(request.app.state.frontend_mounted),
     )

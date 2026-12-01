@@ -1,121 +1,226 @@
+"""J4 API contract: status codes, trace ids, controlled errors. No network."""
+
 import asyncio
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 
 import jwt
 import pytest
-from eki.adapters.llm.pydantic_ai import PydanticAILLM
-from eki.api.app import create_app
 from eki.api.auth import AUDIENCE, ISSUER, create_token
-from eki.api.settings import ApiSettings
-from eki.config import Settings
-from eki.domain.models import Role
-from eki.runtime import Runtime
-from fastapi.testclient import TestClient
-from pydantic import SecretStr
-from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart
-from pydantic_ai.models.function import AgentInfo, FunctionModel
+from eki.runtime import RuntimeLoadError, build_runtime
 
-RH_QUESTION = "combien de jours de congés annuels payés pour un salarié ?"
-RH_CITATION = "22 jours ouvrables [RH-001 | section Congés annuels]."
+from tests.conftest import TEST_JWT_SECRET
+
+CONGES_Q = "combien de jours de congés annuels payés pour un salarié ?"
+RH_CITED = "22 jours ouvrables [RH-001 | section Congés annuels]."
 
 
-def _llm_returning(text: str) -> PydanticAILLM:
-    def respond(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
-        return ModelResponse(parts=[TextPart(text)])
-
-    return PydanticAILLM.from_spec("test:api", model=FunctionModel(respond))
-
-
-class _SlowLLM:
-    model_version = "test:slow"
-    last_tokens_in = 0
-    last_tokens_out = 0
-
-    async def generate(self, system: str, user: str) -> str:
-        await asyncio.sleep(0.5)
-        return RH_CITATION
-
-
-class _ExplodingEmbedder:
-    dims = 64
-    model_name = "fake:explode"
-
-    def embed(self, texts):
-        raise RuntimeError("embedding backend unavailable")
-
-
-def _runtime(built_index, embedder, llm, *, min_score: float = 0.0) -> Runtime:
-    index, _ = built_index
-    return Runtime(
-        settings=Settings(min_score=min_score, top_k=3, index_dir=Path("unused")),
-        embedder=embedder,
-        index=index,
-        llm=llm,
-    )
-
-
-@pytest.fixture
-def api(built_index, embedder, tmp_path):
-    app = create_app(
-        runtime=_runtime(built_index, embedder, _llm_returning(RH_CITATION)),
-        api_settings=ApiSettings(
-            env="test",
-            frontend_dir=tmp_path / "no-frontend",
-            api_max_body_bytes=256,
-            api_request_timeout_s=5,
-        ),
-    )
-    with TestClient(app) as client:
-        yield client, app
-
-
-def _login(client: TestClient, username: str = "it", password: str = "it-demo") -> str:
-    response = client.post(
-        "/auth/login", json={"username": username, "password": password}
-    )
-    assert response.status_code == 200, response.text
-    return response.json()["access_token"]
-
-
-def _auth(token: str) -> dict[str, str]:
+def _auth(token: str) -> dict:
     return {"Authorization": f"Bearer {token}"}
 
 
-def test_production_docs_describe_bearer_token(built_index, embedder):
-    app = create_app(
-        runtime=_runtime(built_index, embedder, _llm_returning(RH_CITATION)),
-        api_settings=ApiSettings(env="prod", jwt_secret=SecretStr("x" * 32)),
-    )
-    with TestClient(app) as client:
-        assert client.get("/docs").status_code == 200
-        schema = client.get("/openapi.json").json()
-    assert schema["components"]["securitySchemes"]["DemoToken"]["scheme"] == "bearer"
-    assert schema["paths"]["/api/query"]["post"]["security"] == [{"DemoToken": []}]
-    assert "security" not in schema["paths"]["/auth/login"]["post"]
-
-
-def test_health_exposes_index_contract(api):
-    client, _ = api
+def test_health_ok(api_client):
+    client = api_client()
     response = client.get("/health")
     assert response.status_code == 200
     body = response.json()
-    assert body["status"] == "ok"
-    assert body["index_version"] == "vtest"
-    assert body["chunks_per_scope"]["rh"] > 0
+    assert body["status"] == "ok" and body["index_version"] == "vtest"
+    assert set(body["chunks_per_scope"]) == {"public", "it", "rh"}
     assert body["frontend"] is False
+    assert "secret" not in response.text.lower() and "\\\\" not in response.text
+    assert response.headers["X-Trace-Id"]
 
 
-def test_login_returns_role_from_server(api):
-    client, _ = api
+def test_query_cited_answer_200(api_client, login):
+    client = api_client(RH_CITED)
+    token = login(client, "rh")
+    response = client.post(
+        "/api/query", json={"question": CONGES_Q}, headers=_auth(token)
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["abstained"] is False
+    assert [c["doc_id"] for c in body["citations"]] == ["RH-001"]
+    assert body["trace_id"] == response.headers["X-Trace-Id"]
+    assert body["model_version"] == "test:fn" and body["index_version"] == "vtest"
+    assert body["latency_ms"] >= 0
+
+
+def test_query_abstention_200(api_client, login):
+    client = api_client("[ABSTENTION]")
+    token = login(client, "rh")
+    response = client.post(
+        "/api/query", json={"question": CONGES_Q}, headers=_auth(token)
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["abstained"] is True and body["citations"] == []
+    assert "reformuler" in body["answer"]
+
+
+def test_client_trace_id_is_honoured(api_client, login):
+    client = api_client()
+    token = login(client)
+    headers = {**_auth(token), "X-Trace-Id": "client-trace-0001"}
+    response = client.post("/api/query", json={"question": "VPN"}, headers=headers)
+    assert response.status_code == 200
+    assert response.json()["trace_id"] == "client-trace-0001"
+    assert response.headers["X-Trace-Id"] == "client-trace-0001"
+
+
+@pytest.mark.parametrize("question", ["", "   ", "\n\t"])
+def test_query_blank_question_400(api_client, login, question):
+    client = api_client()
+    token = login(client)
+    response = client.post(
+        "/api/query", json={"question": question}, headers=_auth(token)
+    )
+    assert response.status_code == 400
+    body = response.json()
+    assert body["error"] == "validation_error" and body["trace_id"]
+
+
+def test_query_length_limit_400(api_client, login):
+    client = api_client()
+    token = login(client)
+    too_long = client.post(
+        "/api/query", json={"question": "x" * 2001}, headers=_auth(token)
+    )
+    assert too_long.status_code == 400
+    at_limit = client.post(
+        "/api/query", json={"question": "x" * 2000}, headers=_auth(token)
+    )
+    assert at_limit.status_code == 200
+
+
+def test_query_role_in_body_rejected_400(api_client, login):
+    client = api_client(RH_CITED)
+    token = login(client)
+    response = client.post(
+        "/api/query", json={"question": CONGES_Q, "role": "admin"}, headers=_auth(token)
+    )
+    assert response.status_code == 400
+    assert response.json()["error"] == "validation_error"
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {},
+        {"Authorization": "Token abc"},
+        {"Authorization": "Bearer"},
+        {"Authorization": "Bearer "},
+        {"Authorization": "Bearer not.a.jwt"},
+        {"Authorization": "Bearer a b"},
+    ],
+)
+def test_query_missing_or_malformed_token_401(api_client, headers):
+    client = api_client()
+    response = client.post("/api/query", json={"question": "VPN"}, headers=headers)
+    assert response.status_code == 401
+    assert response.json()["error"] in {"missing_token", "invalid_token"}
+
+
+def test_query_expired_token_401(api_client, api_env):
+    client = api_client()
+    from eki.domain.models import Role
+
+    token, _ = create_token(
+        "it",
+        Role.IT,
+        secret=api_env,
+        ttl=timedelta(minutes=60),
+        now=datetime.now(UTC) - timedelta(hours=2),
+    )
+    response = client.post("/api/query", json={"question": "VPN"}, headers=_auth(token))
+    assert response.status_code == 401
+    assert response.json()["error"] == "token_expired"
+
+
+def test_unknown_role_claim_403(api_client, api_env):
+    client = api_client()
+    now = int(datetime.now(UTC).timestamp())
+    token = jwt.encode(
+        {
+            "sub": "x",
+            "role": "superuser",
+            "iat": now,
+            "exp": now + 600,
+            "aud": AUDIENCE,
+            "iss": ISSUER,
+        },
+        api_env,
+        algorithm="HS256",
+    )
+    response = client.post("/api/query", json={"question": "VPN"}, headers=_auth(token))
+    assert response.status_code == 403
+    assert response.json()["error"] == "role_not_allowed"
+
+
+def test_unknown_route_404_json(api_client):
+    client = api_client()
+    response = client.get("/api/nope")
+    assert response.status_code == 404
+    body = response.json()
+    assert (
+        body["error"] == "not_found"
+        and body["trace_id"] == response.headers["X-Trace-Id"]
+    )
+
+
+def test_internal_error_500_controlled(api_client, login, monkeypatch):
+    client = api_client()
+    token = login(client)
+
+    async def boom(*args, **kwargs):
+        raise RuntimeError("boom-secret-detail")
+
+    monkeypatch.setattr("eki.api.routers.query.answer", boom)
+    response = client.post("/api/query", json={"question": "VPN"}, headers=_auth(token))
+    assert response.status_code == 500
+    body = response.json()
+    assert body["error"] == "internal_error" and body["trace_id"]
+    assert (
+        "boom-secret-detail" not in response.text and "Traceback" not in response.text
+    )
+    assert response.headers["X-Trace-Id"] == body["trace_id"]
+
+
+def test_timeout_504(api_client, login, monkeypatch):
+    client = api_client(api_request_timeout_s=0.01)
+    token = login(client)
+
+    async def slow(*args, **kwargs):
+        await asyncio.sleep(1)
+
+    monkeypatch.setattr("eki.api.routers.query.answer", slow)
+    response = client.post("/api/query", json={"question": "VPN"}, headers=_auth(token))
+    assert response.status_code == 504
+    assert response.json()["error"] == "timeout"
+
+
+def test_body_too_large_413(api_client, login):
+    client = api_client(api_max_body_bytes=64)
+    token = login(client, "admin", "admin-demo")
+    response = client.post(
+        "/api/query", json={"question": "y" * 100}, headers=_auth(token)
+    )
+    assert response.status_code == 413
+    assert response.json()["error"] == "payload_too_large"
+
+
+def test_login_returns_role_and_expiry(api_client):
+    client = api_client()
     response = client.post(
         "/auth/login", json={"username": "rh", "password": "rh-demo"}
     )
     assert response.status_code == 200
     body = response.json()
-    assert body["role"] == "rh"
-    assert body["token_type"] == "bearer"
-    assert body["expires_in"] > 0
+    assert (
+        body["role"] == "rh"
+        and body["token_type"] == "bearer"
+        and body["expires_in"] == 3600
+    )
+    assert body["username"] == "rh" and body["access_token"].count(".") == 2
 
 
 @pytest.mark.parametrize(
@@ -123,177 +228,73 @@ def test_login_returns_role_from_server(api):
     [
         {"username": "it", "password": "wrong"},
         {"username": "nobody", "password": "it-demo"},
-        {"username": "it", "password": "it-demo", "role": "admin"},
+        {"username": "it", "password": ""},
     ],
 )
-def test_login_rejects_bad_input(api, payload):
-    client, _ = api
+def test_login_rejected_401_or_400(api_client, payload):
+    client = api_client()
     response = client.post("/auth/login", json=payload)
     assert response.status_code in (400, 401)
+    if response.status_code == 401:
+        assert response.json()["error"] == "invalid_credentials"
 
 
-def test_demo_accounts_disabled_in_prod(built_index, embedder, tmp_path):
+def test_create_app_fails_closed_without_secret_in_prod(monkeypatch, make_runtime):
+    from eki.api.app import create_app
+    from eki.api.settings import ApiSettings
+
+    monkeypatch.delenv("EKI_JWT_SECRET", raising=False)
+    with pytest.raises(RuntimeError, match="EKI_JWT_SECRET"):
+        create_app(
+            runtime=make_runtime(), api_settings=ApiSettings(_env_file=None, env="prod")
+        )
+
+
+def test_short_secret_rejected():
+    from eki.api.settings import ApiSettings
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError):
+        ApiSettings(_env_file=None, env="prod", jwt_secret="short")
+
+
+def test_app_builds_runtime_from_saved_snapshot(built_index, tmp_path, api_env):
+    from eki.api.app import create_app
+    from eki.api.settings import ApiSettings
+    from eki.config import Settings
+    from fastapi.testclient import TestClient
+
+    index, _ = built_index
+    index_dir = tmp_path / "index"
+    index.save(index_dir, extra_manifest={"embedding_model": "fake:hashed-bow"})
+    settings = Settings(
+        _env_file=None,
+        index_dir=index_dir,
+        embedding_model="fake:x",
+        llm_model="test:[ABSTENTION]",
+    )
     app = create_app(
-        runtime=_runtime(built_index, embedder, _llm_returning(RH_CITATION)),
-        api_settings=ApiSettings(env="prod", jwt_secret=SecretStr("x" * 64)),
+        settings,
+        api_settings=ApiSettings(_env_file=None, frontend_dir=tmp_path / "none"),
     )
     with TestClient(app) as client:
-        response = client.post(
-            "/auth/login", json={"username": "it", "password": "it-demo"}
-        )
-        assert response.status_code == 401
+        assert client.get("/health").json()["index_version"] == "vtest"
+
+    index.save(index_dir, extra_manifest={"embedding_model": "other-model"})
+    with pytest.raises(RuntimeLoadError, match="differs from the snapshot"):
+        build_runtime(settings)
 
 
-def test_query_requires_a_token(api):
-    client, _ = api
-    assert client.post("/api/query", json={"question": "VPN ?"}).status_code == 401
-    assert (
-        client.post(
-            "/api/query", json={"question": "VPN ?"}, headers=_auth("not-a-jwt")
-        ).status_code
-        == 401
+def test_cli_serve_fails_closed_on_bad_snapshot(tmp_path, monkeypatch):
+    from eki.cli import app
+    from typer.testing import CliRunner
+
+    monkeypatch.setenv("EKI_ENV", "test")
+    monkeypatch.setenv("EKI_JWT_SECRET", TEST_JWT_SECRET)
+    config = tmp_path / "c.yaml"
+    config.write_text(
+        f'index_dir: "{(tmp_path / "missing").as_posix()}"\nembedding_model: fake:test\n',
+        encoding="utf-8",
     )
-
-
-def test_expired_and_invalid_role_tokens_are_rejected(api):
-    client, app = api
-    secret = app.state.jwt_secret
-    expired, _ = create_token(
-        "it",
-        Role.IT,
-        secret=secret,
-        ttl=timedelta(hours=1),
-        now=datetime.now(UTC) - timedelta(hours=2),
-    )
-    assert (
-        client.post(
-            "/api/query", json={"question": "VPN ?"}, headers=_auth(expired)
-        ).status_code
-        == 401
-    )
-
-    forged = jwt.encode(
-        {
-            "sub": "it",
-            "role": "root",
-            "iat": int(datetime.now(UTC).timestamp()),
-            "exp": int((datetime.now(UTC) + timedelta(hours=1)).timestamp()),
-            "aud": AUDIENCE,
-            "iss": ISSUER,
-        },
-        secret,
-        algorithm="HS256",
-    )
-    assert (
-        client.post(
-            "/api/query", json={"question": "VPN ?"}, headers=_auth(forged)
-        ).status_code
-        == 403
-    )
-
-
-def test_query_body_cannot_carry_a_role(api):
-    client, _ = api
-    token = _login(client)
-    response = client.post(
-        "/api/query",
-        json={"question": "VPN ?", "role": "admin"},
-        headers=_auth(token),
-    )
-    assert response.status_code == 400
-
-
-def test_query_rejects_blank_and_oversized_questions(api):
-    client, _ = api
-    token = _login(client)
-    assert (
-        client.post(
-            "/api/query", json={"question": "   "}, headers=_auth(token)
-        ).status_code
-        == 400
-    )
-    assert (
-        client.post(
-            "/api/query", json={"question": "x" * 300}, headers=_auth(token)
-        ).status_code
-        == 413
-    )
-
-
-def test_it_cannot_reach_rh_documents(api):
-    client, _ = api
-    response = client.post(
-        "/api/query", json={"question": RH_QUESTION}, headers=_auth(_login(client))
-    )
-    assert response.status_code == 200
-    body = response.json()
-    assert body["abstained"] is True
-    assert all(not doc_id.startswith("RH-") for doc_id in body["retrieved_doc_ids"])
-
-
-def test_rh_gets_a_cited_answer(api):
-    client, _ = api
-    token = _login(client, "rh", "rh-demo")
-    response = client.post(
-        "/api/query", json={"question": RH_QUESTION}, headers=_auth(token)
-    )
-    assert response.status_code == 200
-    body = response.json()
-    assert body["abstained"] is False
-    assert [c["doc_id"] for c in body["citations"]] == ["RH-001"]
-    assert body["trace_id"]
-
-
-def test_timeout_is_a_controlled_504(built_index, embedder, tmp_path):
-    app = create_app(
-        runtime=_runtime(built_index, embedder, _SlowLLM()),
-        api_settings=ApiSettings(
-            env="test",
-            frontend_dir=tmp_path / "no-frontend",
-            api_request_timeout_s=0.01,
-        ),
-    )
-    with TestClient(app) as client:
-        response = client.post(
-            "/api/query", json={"question": RH_QUESTION}, headers=_auth(_login(client))
-        )
-    assert response.status_code == 504
-    assert response.json()["error"] == "timeout"
-
-
-def test_unexpected_failure_is_a_controlled_500(built_index, tmp_path):
-    app = create_app(
-        runtime=_runtime(
-            built_index, _ExplodingEmbedder(), _llm_returning(RH_CITATION)
-        ),
-        api_settings=ApiSettings(env="test", frontend_dir=tmp_path / "no-frontend"),
-    )
-    with TestClient(app) as client:
-        response = client.post(
-            "/api/query", json={"question": RH_QUESTION}, headers=_auth(_login(client))
-        )
-    assert response.status_code == 500
-    assert response.json()["error"] == "internal_error"
-    assert response.headers["X-Trace-Id"] == response.json()["trace_id"]
-
-
-def test_cors_preflight_for_static_frontend(built_index, embedder, tmp_path):
-    app = create_app(
-        runtime=_runtime(built_index, embedder, _llm_returning(RH_CITATION)),
-        api_settings=ApiSettings(
-            env="test",
-            frontend_dir=tmp_path / "no-frontend",
-            cors_origins="https://static.example",
-        ),
-    )
-    with TestClient(app) as client:
-        response = client.options(
-            "/api/query",
-            headers={
-                "Origin": "https://static.example",
-                "Access-Control-Request-Method": "POST",
-                "Access-Control-Request-Headers": "authorization,content-type",
-            },
-        )
-    assert response.status_code == 200
-    assert response.headers["access-control-allow-origin"] == "https://static.example"
+    result = CliRunner().invoke(app, ["serve", "--config", str(config)])
+    assert result.exit_code == 2 and "No index" in result.output

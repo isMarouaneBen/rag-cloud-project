@@ -72,7 +72,7 @@ resource "azurerm_container_app" "backend" {
       }
       env {
         name  = "EKI_CONFIG"
-        value = "evaluation/configs/A.yaml"
+        value = "evaluation/configs/production.yaml"
       }
       env {
         name  = "EKI_INDEX_DIR"

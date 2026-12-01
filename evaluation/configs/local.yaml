@@ -1,0 +1,22 @@
+# Full advanced pipeline on a local model with generous timeouts. No cloud credentials needed.
+providers: ../providers/local.yaml
+index_dir: data/index/local
+chunk_size: 450
+chunk_overlap: 50
+top_k: 5
+min_score: 0.35
+prompt_style: strict
+retrieval:
+  mode: hybrid
+  rewrite: true
+  rerank: true
+  max_rewrites: 2
+  candidate_k: 20
+  rerank_candidates: 6
+  min_relevance_grade: 2
+  max_context_chars: 8000
+  max_chunks_per_doc: 2
+  rewrite_timeout_s: 120
+  retrieval_timeout_s: 120
+  rerank_timeout_s: 120
+  generation_timeout_s: 120

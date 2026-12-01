@@ -20,7 +20,7 @@ async function request<T>(path: string, init: RequestInit, token?: string): Prom
   if (token) headers["Authorization"] = `Bearer ${token}`;
   let response: Response;
   try {
-    response = await fetch((import.meta.env.VITE_API_ORIGIN ?? "") + path, { ...init, headers });
+    response = await fetch(path, { ...init, headers });
   } catch {
     throw new ApiError(0, { error: "network", detail: "Serveur injoignable." }, "-");
   }

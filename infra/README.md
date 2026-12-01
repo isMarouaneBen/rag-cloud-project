@@ -70,9 +70,9 @@ less ../generated/terraform-plan.txt          # revue humaine obligatoire
   Environment, Key Vault, budget, puis effectue un appel chat et un appel embeddings réels.
 - `99-destroy.yml` : refuse de s'exécuter sans `-e confirm_destroy=true`; détruit tout ce que
   Terraform gère (le corpus Blob est perdu). À utiliser en fin de projet.
-- `40-deploy-backend.yml` : construit l'image backend avec l'index Azure (`data/index/A`),
-  déploie `eki serve` avec JWT/demo passwords persistés dans `/etc/eki/auth.env`, puis le
-  frontend React derrière nginx. Prérequis local : `cd frontend && npm ci && npm run build`.
+- `40-deploy-backend.yml` construit React dans l’image Docker et y copie l’index Azure
+  (`data/index/A`). La VM lance `eki serve` avec `evaluation/configs/production.yaml`
+  pour la recherche hybride FAISS/BM25. Les identifiants restent dans `/etc/eki/auth.env`.
 
 Pour relire les sorties Terraform :
 
