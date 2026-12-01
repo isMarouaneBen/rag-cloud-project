@@ -1,5 +1,7 @@
 # Azure deployment review — 1 December 2026
 
+> **Correction (2026-12-01, later)**: /docs and /openapi.json are disabled in production (`EKI_ENV=prod`); the deployment now runs with docs hidden.
+
 **Deployment update, 1 December 2026.** The public HTTPS demo now serves the authenticated frontend and backend. A fresh Chromium session followed the public HTTP redirect, opened the login form, signed in as IT, and displayed citation `PUB-003` for the office-hours question. Anonymous queries returned 401. Refreshing restored the login form. The IT demo password was rotated. Nginx now reaches the API over the private Docker network. The old backend was stopped and Azure denies inbound port 8000. Certbot renewal is enabled. Subsequent cleanup removed the failed Container App and stopped legacy VM container. The API now publishes [Swagger UI](https://eki-backend-demo-amine.denmarkeast.cloudapp.azure.com/docs). The [current architecture graphs](azure-architecture.html) reflect the post-cleanup inventory of 18 resources. [Public demo](https://eki-backend-demo-amine.denmarkeast.cloudapp.azure.com/).
 
 ## Initial inspection before repair
