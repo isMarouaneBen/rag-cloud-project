@@ -12,7 +12,7 @@ resource "azurerm_consumption_budget_resource_group" "main" {
   }
 
   dynamic "notification" {
-    for_each = length(var.budget_contact_emails) > 0 ? [25, 50, 75, 90, 100] : []
+    for_each = length(var.budget_contact_emails) > 0 ? [25, 50, 75, 90, 100] : [100]
 
     content {
       enabled        = true

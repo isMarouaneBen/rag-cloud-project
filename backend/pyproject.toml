@@ -27,6 +27,7 @@ dependencies = [
   "azure-identity>=1.19,<2",
   "openai>=3.57,<4",
   "azure-storage-blob>=12,<13",
+  "pyjwt>=2.9,<3",
 ]
 
 [project.optional-dependencies]

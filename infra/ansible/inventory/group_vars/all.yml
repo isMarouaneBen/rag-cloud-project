@@ -8,6 +8,14 @@ resource_group: rg-eki
 terraform_dir: "{{ playbook_dir }}/../../terraform"
 generated_dir: "{{ playbook_dir }}/../../generated"
 
+# VM that hosts the demo backend and frontend (J11/J12). This is the lab VM used for the
+# live deployment; override with -e eki_vm_host=<ip-or-dns> for another VM.
+eki_vm_host: "eki-backend-demo-amine.denmarkeast.cloudapp.azure.com"
+eki_vm_user: azureuser
+# eki_ssh_key defaults to ~/.ssh/id_ed25519 in the playbook.
+# Comma-separated CORS origins when the frontend is served from another origin (optional).
+eki_cors_origins: ""
+
 # Budget guardrails (25/50/75/90/100% of 100 USD).
 budget_amount_usd: 100
 budget_start_date: "2026-11-01T00:00:00Z"

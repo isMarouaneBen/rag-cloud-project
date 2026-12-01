@@ -83,3 +83,8 @@ output "ingest_identity_client_id" {
 output "budget_name" {
   value = azurerm_consumption_budget_resource_group.main.name
 }
+
+output "container_app_fqdn" {
+  description = "Public FQDN of the optional Container Apps backend (null when disabled)."
+  value       = try(azurerm_container_app.backend[0].ingress[0].fqdn, null)
+}

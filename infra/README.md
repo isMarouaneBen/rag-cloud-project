@@ -3,10 +3,11 @@
 Cette pile déploie l'infrastructure de la plateforme **Enterprise Knowledge Intelligence**
 sur Azure, conformément à `docs/ADR-002-deployment-terraform-ansible.md`.
 
-> **Périmètre actuel** : infrastructure uniquement (pas encore de Container App applicative).
-> L'API FastAPI (J4), l'adaptateur Blob, l'adaptateur embeddings Azure et l'image Docker
-> seront branchés en J11. Le stockage Blob, l'environnement Container Apps, l'ACR et
-> Azure OpenAI sont prêts pour cette étape.
+> **Périmètre actuel** : infrastructure Azure + déploiement applicatif sur la VM de démonstration.
+> Le backend FastAPI sécurisé (JWT, ACL serveur, citations/abstention) et le frontend React
+> sont déployés par `playbooks/40-deploy-backend.yml`. Le Container App Terraform est optionnel
+> et désactivé par défaut (`enable_container_app=true`) ; l'environnement Container Apps reste
+> provisionné pour la variante cloud.
 
 ## Architecture déployée
 
@@ -22,6 +23,8 @@ sur Azure, conformément à `docs/ADR-002-deployment-terraform-ansible.md`.
 | Key Vault | `kv-eki-<6>` | RBAC uniquement, secrets de l'API à venir |
 | Identités managées | `id-eki-api`, `id-eki-ingest` | AcrPull / Blob Reader / OpenAI User pour l'API ; Blob Contributor / OpenAI User pour l'ingestion |
 | Budget | `budget-eki` | Alertes 25/50/75/90/100 USD sur `rg-eki` |
+| VM applicative | `amine-lab-vm` | nginx HTTPS (443), redirection HTTP (80), API privée et accès local sur 8001 |
+| Container App (option) | `eki-backend` | Désactivé par défaut ; image ACR, identité `id-eki-api`, min 0 / max 1 |
 
 Région : **`germanywestcentral`**. La policy d'abonnement `sys.regionrestriction` n'autorise que
 `denmarkeast`, `austriaeast`, `switzerlandnorth`, `germanywestcentral` et `italynorth` ;
@@ -52,6 +55,8 @@ Toujours depuis `infra/ansible` :
 less ../generated/terraform-plan.txt          # revue humaine obligatoire
 ../.venv/bin/ansible-playbook playbooks/20-apply.yml -e confirm_apply=true
 ../.venv/bin/ansible-playbook playbooks/30-smoke.yml
+../.venv/bin/ansible-playbook playbooks/40-deploy-backend.yml \
+  -e eki_vm_host=eki-backend-demo-amine.denmarkeast.cloudapp.azure.com
 ```
 
 - `00-bootstrap.yml` : vérifie `az`, enregistre les providers Azure, refuse de continuer si le
@@ -65,6 +70,9 @@ less ../generated/terraform-plan.txt          # revue humaine obligatoire
   Environment, Key Vault, budget, puis effectue un appel chat et un appel embeddings réels.
 - `99-destroy.yml` : refuse de s'exécuter sans `-e confirm_destroy=true`; détruit tout ce que
   Terraform gère (le corpus Blob est perdu). À utiliser en fin de projet.
+- `40-deploy-backend.yml` : construit l'image backend avec l'index Azure (`data/index/A`),
+  déploie `eki serve` avec JWT/demo passwords persistés dans `/etc/eki/auth.env`, puis le
+  frontend React derrière nginx. Prérequis local : `cd frontend && npm ci && npm run build`.
 
 Pour relire les sorties Terraform :
 
@@ -102,17 +110,20 @@ des valeurs sensibles.
 
 ## Limites connues / prochaines étapes
 
-1. **API absente** : aucun Container App n'est créé ; J4 doit fournir `/health` et `/api/query`.
-2. **Adaptateur Blob absent** : `adapters/storage/` ne contient que `local_fs.py` ; à écrire en J11
-   avec `azure-storage-blob` + `azure-identity` (identité managée).
-3. **Adaptateur embeddings Azure absent** : `EmbedderPort` doit recevoir un adaptateur
-   `text-embedding-3-small` (1536 dimensions). L'index bge-m3 actuel (1024 dimensions) est
-   incompatible : reconstruire l'index avec le modèle Azure.
-4. **Adaptateur LLM Azure** : `PydanticAILLM` doit utiliser l'endpoint et l'authentification
-   Entra ID de la ressource créée (`azure:chat`), sans clé API locale.
-5. **Container App** : à ajouter dans Terraform (image ACR, identité `id-eki-api`, ingress,
-   min 0 / max 1, probes `/health`) après J4.
-6. **Corpus** : aucun document réel n'existe encore (J2) ; les conteneurs sont vides.
+1. **Container App** : le chemin Terraform est prêt mais désactivé ; la démo live tourne sur la
+   VM. L'image poussée dans ACR doit être reconstruite avec `--build-arg INDEX_DIR=data/index/A`
+   (embeddings Azure 1536 dimensions) avant activation.
+2. **Index local vs cloud** : `data/index/current` (bge-m3, 1024 dims) sert au développement local ;
+   `data/index/A` (Azure, 1536 dims) est le snapshot cloud. Ne pas mélanger les deux.
+3. **HTTPS** : le nom DNS public de la VM doit pointer vers son IP. Le NSG doit autoriser TCP 80
+   (validation ACME et redirection) et 443 (application). Certbot renouvelle le certificat et
+   recharge nginx via un hook. Le backend reste accessible en local sur 127.0.0.1:8001.
+4. **State Terraform** : local et non partagé ; le backend distant reste P2.
+5. **VM** : `vm.tf` crée une VM dédiée mais l'état actuel contient uniquement ses ressources
+   réseau ; la démo utilise la VM lab `amine-lab-vm`. Ne pas appliquer `vm.tf` sans décider
+   quelle VM reste la cible.
+6. **Static website** : le frontend React est prévu pour le même origin que l'API ; le site
+   statique Blob (`$web`) ne peut pas proxifier `/api` et `/auth` et n'est pas la cible de démo.
 
 > **Note (provider)** : la gestion Terraform du storage Blob nécessite actuellement la clé
 > partagée (`azurerm_storage_account`). Le refactor vers un provider data-plane dédié

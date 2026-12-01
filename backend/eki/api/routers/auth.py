@@ -1,0 +1,36 @@
+from datetime import timedelta
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Request
+
+from eki.api.auth import authenticate, create_token, get_api_settings
+from eki.api.errors import ApiError
+from eki.api.schemas import ErrorResponse, LoginRequest, TokenResponse
+from eki.api.settings import ApiSettings
+
+router = APIRouter()
+
+
+@router.post(
+    "/auth/login",
+    response_model=TokenResponse,
+    responses={400: {"model": ErrorResponse}, 401: {"model": ErrorResponse}},
+)
+async def login(
+    body: LoginRequest,
+    request: Request,
+    settings: Annotated[ApiSettings, Depends(get_api_settings)],
+) -> TokenResponse:
+    role = authenticate(body.username, body.password, settings)
+    if role is None:
+        # Same answer for unknown user, disabled account and wrong password.
+        raise ApiError(401, "invalid_credentials", "Identifiants invalides.")
+    token, expires_in = create_token(
+        body.username,
+        role,
+        secret=request.app.state.jwt_secret,
+        ttl=timedelta(minutes=settings.jwt_ttl_minutes),
+    )
+    return TokenResponse(
+        access_token=token, expires_in=expires_in, role=role, username=body.username
+    )

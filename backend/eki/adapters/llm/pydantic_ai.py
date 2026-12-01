@@ -2,11 +2,13 @@
 
 Model spec: "<provider>:<model>"
     ollama:qwen2.5:7b-instruct   local Ollama, OpenAI-compatible endpoint (fallback C)
-    azure:<deployment-name>      Azure OpenAI / Foundry (env AZURE_OPENAI_ENDPOINT, _API_KEY)
+    azure:<deployment-name>      Azure OpenAI / Foundry (Entra ID or API key)
     openai:gpt-4o-mini           OpenAI API (needs OPENAI_API_KEY)
     test:<anything>              PydanticAI TestModel, no network (unit tests)
 """
 
+import asyncio
+import os
 from dataclasses import dataclass
 
 from pydantic_ai import Agent
@@ -22,10 +24,22 @@ def build_model(spec: str, ollama_base_url: str = "http://localhost:11434") -> M
 
         return OllamaModel(name, provider=OllamaProvider(base_url=f"{ollama_base_url}/v1"))
     if provider == "azure":
+        from azure.identity import DefaultAzureCredential, get_bearer_token_provider
+        from openai import AsyncAzureOpenAI
         from pydantic_ai.models.openai import OpenAIChatModel
         from pydantic_ai.providers.azure import AzureProvider
 
-        return OpenAIChatModel(name, provider=AzureProvider())  # endpoint/key from env vars
+        if os.getenv("AZURE_OPENAI_API_KEY"):
+            return OpenAIChatModel(name, provider=AzureProvider())
+        token_provider = get_bearer_token_provider(
+            DefaultAzureCredential(), "https://cognitiveservices.azure.com/.default"
+        )
+
+        async def azure_token() -> str:
+            return await asyncio.to_thread(token_provider)
+
+        client = AsyncAzureOpenAI(azure_ad_token_provider=azure_token)
+        return OpenAIChatModel(name, provider=AzureProvider(openai_client=client))
     if provider == "openai":
         from pydantic_ai.models.openai import OpenAIChatModel
 

@@ -1,0 +1,40 @@
+import asyncio
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Request
+
+from eki.api.auth import TokenClaims, get_api_settings, get_current_user
+from eki.api.errors import ApiError
+from eki.api.schemas import ErrorResponse, QueryRequest
+from eki.api.settings import ApiSettings
+from eki.domain.models import Answer
+from eki.runtime import Runtime, answer
+
+router = APIRouter()
+
+
+@router.post(
+    "/api/query",
+    response_model=Answer,
+    responses={
+        400: {"model": ErrorResponse},
+        401: {"model": ErrorResponse},
+        403: {"model": ErrorResponse},
+        504: {"model": ErrorResponse},
+    },
+)
+async def query(
+    body: QueryRequest,
+    request: Request,
+    user: Annotated[TokenClaims, Depends(get_current_user)],
+    settings: Annotated[ApiSettings, Depends(get_api_settings)],
+) -> Answer:
+    rt: Runtime = request.app.state.runtime
+    try:
+        # The role comes from the verified token only; the body cannot carry one.
+        return await asyncio.wait_for(
+            answer(rt, body.question, user.role, trace_id=request.state.trace_id),
+            settings.api_request_timeout_s,
+        )
+    except TimeoutError as exc:
+        raise ApiError(504, "timeout", "Le traitement a dépassé le délai autorisé.") from exc

@@ -192,6 +192,19 @@ def ask(
 
 
 @app.command()
+def serve(
+    host: str = typer.Option("0.0.0.0", "--host", "-h", help="Bind address"),
+    port: int = typer.Option(8000, "--port", "-p", help="Listen port"),
+) -> None:
+    """Serve the QA API with uvicorn."""
+    import uvicorn
+
+    from eki.api.app import app_from_env
+
+    uvicorn.run(app_from_env(), host=host, port=port)
+
+
+@app.command()
 def gate(
     metrics_file: Path,
     gate_config: Path = typer.Option(Path("evaluation/gate.yaml"), "--gate-config"),

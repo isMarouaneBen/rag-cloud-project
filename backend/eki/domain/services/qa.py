@@ -6,6 +6,7 @@ into Citation objects and validated against the retrieved chunks, so a hallucina
 is dropped rather than shown.
 """
 
+import asyncio
 import re
 import time
 import uuid
@@ -90,7 +91,9 @@ async def answer_question(
 ) -> Answer:
     start = time.perf_counter()
     trace_id = trace_id or uuid.uuid4().hex[:12]
-    hits = retrieve(question, role, embedder=embedder, index=index, k=top_k)
+    hits = await asyncio.to_thread(
+        retrieve, question, role, embedder=embedder, index=index, k=top_k
+    )
     evidence = [h for h in hits if h.score >= min_score]
     retrieved_ids = sorted({h.chunk.doc_id for h in hits})
 
