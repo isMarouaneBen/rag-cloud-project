@@ -5,9 +5,10 @@ sur Azure, conformément à `docs/ADR-002-deployment-terraform-ansible.md`.
 
 > **Périmètre actuel** : infrastructure Azure + déploiement applicatif sur la VM de démonstration.
 > Le backend FastAPI sécurisé (JWT, ACL serveur, citations/abstention) et le frontend React
-> sont déployés par `playbooks/40-deploy-backend.yml`. Le Container App Terraform est optionnel
-> et désactivé par défaut (`enable_container_app=true`) ; l'environnement Container Apps reste
-> provisionné pour la variante cloud.
+> sont déployés par `playbooks/40-deploy-backend.yml` sur `amine-lab-vm`, hors state Terraform.
+> Le Container App Terraform est optionnel et désactivé par défaut (`enable_container_app=false`) ;
+> la VM Terraform aussi (`enable_vm=false`). L'environnement Container Apps reste provisionné
+> pour la variante cloud.
 
 ## Architecture déployée
 
@@ -74,6 +75,11 @@ less ../generated/terraform-plan.txt          # revue humaine obligatoire
   (`data/index/A`). La VM lance `eki serve` avec `evaluation/configs/production.yaml`
   pour la recherche hybride FAISS/BM25. Les identifiants restent dans `/etc/eki/auth.env`.
 
+`operator_object_id` et `budget_contact_emails` sont **obligatoires** : ils empêchent un
+`terraform apply` lancé hors Ansible de révoquer les rôles de l'opérateur et les alertes budget.
+Les playbooks les fournissent via `TF_VAR_*` ; un plan/apply manuel doit donc soit passer par
+`10-plan.yml`/`20-apply.yml`, soit définir ces deux variables explicitement.
+
 Pour relire les sorties Terraform :
 
 ```bash
@@ -87,6 +93,11 @@ L'état est **local** (`infra/terraform/terraform.tfstate`, ignoré par Git) pou
 étudiant. Le backend distant Azure Storage est documenté en commentaire dans `versions.tf` et
 reste un travail P2 (multi-environnements / CI). Ne jamais committer le state : il peut contenir
 des valeurs sensibles.
+
+La VM Terraform est désactivée par défaut (`enable_vm=false`). Les ressources réseau de
+l'ancienne tentative sans VM (`rg-eki-vnet`, `srv`, `rg-eki-nic`, `rg-eki-pip`) ont été
+supprimées et le state n'en contient plus. La démo reste servie par `amine-lab-vm`, qui est
+configurée par Ansible mais n'est pas gérée par Terraform.
 
 ## Sécurité et coûts
 
@@ -119,10 +130,12 @@ des valeurs sensibles.
    (validation ACME et redirection) et 443 (application). Certbot renouvelle le certificat et
    recharge nginx via un hook. Le backend reste accessible en local sur 127.0.0.1:8001.
 4. **State Terraform** : local et non partagé ; le backend distant reste P2.
-5. **VM** : `vm.tf` crée une VM dédiée mais l'état actuel contient uniquement ses ressources
-   réseau ; la démo utilise la VM lab `amine-lab-vm`. Ne pas appliquer `vm.tf` sans décider
-   quelle VM reste la cible.
-6. **Static website** : le frontend React est prévu pour le même origin que l'API ; le site
+5. **VM** : `vm.tf` est optionnel (`enable_vm=false` par défaut). Pour l'activer, passer
+   `enable_vm=true` et `vm_ssh_allowed_cidr=<cidr>` ; la NSG n'ouvre que 80/443 à Internet et
+   SSH depuis ce CIDR. La démo utilise `amine-lab-vm` (hors state).
+6. **SSH de la VM lab** : la NSG `amine-lab-vmNSG` autorise encore SSH depuis Internet ; la
+   restreindre à l'IP de l'opérateur (ou passer par Bastion) avant la démonstration finale.
+7. **Static website** : le frontend React est prévu pour le même origin que l'API ; le site
    statique Blob (`$web`) ne peut pas proxifier `/api` et `/auth` et n'est pas la cible de démo.
 
 > **Note (provider)** : la gestion Terraform du storage Blob nécessite actuellement la clé

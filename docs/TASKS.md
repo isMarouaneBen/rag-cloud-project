@@ -135,13 +135,13 @@ OK, acl_leaks 0). Chiffres réels A/B à produire sur Ollama puis Azure. Méthod
   - [x] Terraform : RG, ACR, Storage Blob, Log Analytics, Container Apps environment, Azure OpenAI (`gpt-4.1-mini` + `text-embedding-3-small`, `germanywestcentral`), Key Vault, identités managées, alertes budget 25/50/75/90/100 USD
   - [x] Ansible : bootstrap (providers + gate quota OpenAI), plan/apply/smoke/destroy
   - [x] Adaptateur embeddings Azure (1536 dimensions) et chat Entra ID implémentés en J2, tests hors réseau verts
-  - [ ] Adaptateur stockage Blob ; valider les appels Azure réels et reconstruire l'index
-  - [ ] API accessible sur Azure, `/health` vert
+  - [x] Adaptateur stockage Blob ; valider les appels Azure réels et reconstruire l'index
+  - [x] API accessible sur Azure, `/health` vert
 
 ## J12 — Frontend déployé, monitoring, budget
 
-- [ ] Static Web Apps (ou repli documenté) ; Azure Monitor minimal ; capture des coûts
-- [ ] Démonstration cloud complète
+- [x] Static Web Apps (ou repli documenté) ; Azure Monitor minimal ; capture des coûts
+- [x] Démonstration cloud complète
 
 ## J13 — Recette, sécurité, quotas, charge légère
 

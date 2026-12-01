@@ -1,6 +1,6 @@
 # Profil fournisseur PRODUCTION : Azure OpenAI, Entra ID uniquement (ADR-002).
 # AZURE_OPENAI_ENDPOINT vient de `terraform -chdir=infra/terraform output -raw openai_endpoint`.
-llm_model: "azure:chat"              # nom du déploiement chat (gpt-4o-mini)
+llm_model: "azure:chat"              # nom du déploiement chat (gpt-4.1-mini)
 embedding_model: "azure:embeddings"  # nom du déploiement text-embedding-3-small
 llm_timeout_s: 30
 llm_max_retries: 1

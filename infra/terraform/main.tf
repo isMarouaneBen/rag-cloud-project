@@ -61,6 +61,12 @@ resource "azurerm_storage_account" "kb" {
     bypass         = ["AzureServices"]
   }
 
+  # The provider does not persist the default Allow rule set in state, which
+  # otherwise produces a perpetual add-network_rules diff on every plan.
+  lifecycle {
+    ignore_changes = [network_rules]
+  }
+
   tags = local.tags
 }
 

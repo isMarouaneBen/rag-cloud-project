@@ -16,6 +16,14 @@
   changed_when: false
   failed_when: false
 
+- name: Fail closed when a human operator id cannot be resolved
+  ansible.builtin.assert:
+    that:
+      - "'@' not in azure_context.user or (azure_operator.stdout | trim | length > 0)"
+    fail_msg: >-
+      The signed-in account is a user, but its Entra ID object id could not be resolved.
+      Refusing to run Terraform and revoke the operator role assignments.
+
 - name: Build Terraform environment (no secrets)
   ansible.builtin.set_fact:
     terraform_env:

@@ -52,6 +52,7 @@ def create_app(
         version="0.1.0",
         docs_url="/docs" if api.env != "prod" else None,
         redoc_url=None,
+        openapi_url="/openapi.json" if api.env != "prod" else None,
         lifespan=lifespan,
     )
     app.state.api_settings = api

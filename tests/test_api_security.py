@@ -44,6 +44,12 @@ def test_admin_sees_rh_and_it(api_client, login):
     assert body["abstained"] is False and body["citations"][0]["doc_id"] == "RH-001"
 
 
+def test_prod_hides_docs_and_openapi(api_client):
+    client = api_client("[ABSTENTION]", env="prod")
+    assert client.get("/docs").status_code == 404
+    assert client.get("/openapi.json").status_code == 404
+
+
 def test_tampered_payload_rejected_401(api_client, login):
     client = api_client(RH_CITED)
     token = login(client, "it")
