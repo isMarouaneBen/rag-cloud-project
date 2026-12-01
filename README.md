@@ -52,8 +52,19 @@ et `EKI_JWT_SECRET` (≥ 32 caractères). Développement avec rechargement : `cd
 
 L'infrastructure est décrite dans `infra/` : Terraform (resource group, ACR, Blob `corpus`/`index`,
 Container Apps environment, Azure OpenAI, Key Vault, identités, budget) et Ansible (bootstrap,
-plan, apply, smoke, destroy). Commandes et limites dans [`infra/README.md`](infra/README.md).
-L'API et le frontend sont servis par la même image (`eki serve`) ; le Container App reste à créer (J11).
+plan, apply, smoke, destroy, déploiement applicatif). Commandes et limites dans
+[`infra/README.md`](infra/README.md).
+
+La démonstration live tourne sur une VM Azure : `eki serve` (JWT HS256, ACL serveur, index
+`data/index/A` construit avec `text-embedding-3-small`) sert l'API et le frontend React sur la
+même origine HTTPS derrière nginx. [Ouvrir la démo](https://eki-backend-demo-amine.denmarkeast.cloudapp.azure.com/).
+Déploiement applicatif : `ansible-playbook playbooks/40-deploy-backend.yml -e eki_vm_host=<vm>`
+depuis `infra/ansible`. Le Container App reste une option Terraform désactivée par défaut
+(`enable_container_app=true`).
+
+Swagger UI est désactivé quand `EKI_ENV=prod`, sauf si `EKI_API_DOCS=true` (activé sur la démo :
+[Swagger UI](https://eki-backend-demo-amine.denmarkeast.cloudapp.azure.com/docs)).
+[Schémas de l'architecture et du parcours des requêtes](docs/evidence/azure-architecture.html).
 
 Tests et lint depuis la racine (aucun serveur de modèle nécessaire) :
 `python -m pytest -c backend/pyproject.toml tests -q` et `ruff check backend tests ingestion`.
@@ -84,7 +95,7 @@ opérationnels restent nécessaires avant la production ; ce nom de configuratio
 ```
 backend/eki/            package Python (architecture hexagonale)
   domain/               modèles §4.1/§5.3, ports, ACL, chunking, quality gate, services (ingestion, retrieval, qa)
-  adapters/             llm (PydanticAI + Entra ID), embeddings (Azure, tests), index (FAISS), parsers, storage
+  adapters/             llm (PydanticAI + Entra ID), embeddings (Azure, tests), index (FAISS), parsers, storage (local, Azure Blob)
   api/                  FastAPI : /auth/login (JWT), /api/query, /health, frontend statique
   runtime.py            racine de composition partagée CLI/API (build_runtime, answer)
   cli.py                eki ingest | search | ask | serve | gate

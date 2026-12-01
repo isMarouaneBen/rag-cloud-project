@@ -9,6 +9,9 @@ RUN npm run build
 # Stage 2: API + CLI, index snapshot baked in, frontend served from the same process
 FROM python:3.13-slim
 
+# Snapshot baked into the image; the Azure deployment passes --build-arg INDEX_DIR=data/index/A.
+ARG INDEX_DIR=data/index/current
+
 WORKDIR /app
 COPY backend/pyproject.toml backend/README.md ./backend/
 COPY backend/eki ./backend/eki
@@ -22,7 +25,7 @@ COPY evaluation/providers ./evaluation/providers
 #   python ingestion/build_index.py --config evaluation/configs/A.yaml --out data/index/current
 # (add --providers evaluation/providers/local.yaml for an Ollama image; the API refuses a
 # snapshot whose embedding model differs from the active provider profile).
-COPY data/index/current ./data/index/current
+COPY ${INDEX_DIR}/ ./data/index/current/
 COPY --from=frontend /src/frontend/dist ./frontend/dist
 
 ENV EKI_INDEX_DIR=/app/data/index/current \
@@ -30,7 +33,8 @@ ENV EKI_INDEX_DIR=/app/data/index/current \
     EKI_PROVIDERS=/app/evaluation/providers/azure.yaml \
     EKI_FRONTEND_DIR=/app/frontend/dist \
     EKI_ENV=prod \
-    PYDANTIC_AI_NO_BANNER=1
+    PYDANTIC_AI_NO_BANNER=1 \
+    PYTHONUNBUFFERED=1
 
 EXPOSE 8000
 # EKI_JWT_SECRET (and EKI_DEMO_PASSWORD_*) must come from the environment / Key Vault.

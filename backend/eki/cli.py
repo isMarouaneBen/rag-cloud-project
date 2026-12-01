@@ -47,8 +47,13 @@ def ingest(
     corpus: Path | None = typer.Option(None, help="Corpus root (data/corpus)"),
     out: Path | None = typer.Option(None, help="Index output directory"),
     version: str | None = typer.Option(None, help="Index version label (default: timestamp)"),
+    storage: str = typer.Option(
+        "local", "--storage", help="Also publish corpus + snapshot: local | azure (Blob, Entra ID)"
+    ),
 ) -> None:
     """Build the per-scope FAISS indexes and the manifest from the corpus folder."""
+    if storage not in ("local", "azure"):
+        raise typer.BadParameter("--storage must be 'local' or 'azure'")
     from eki.adapters.embeddings import build_embedder
     from eki.adapters.index.faiss_index import FaissIndex
     from eki.adapters.parsers import parser_for
@@ -66,8 +71,9 @@ def ingest(
             return split_front_matter(path.read_text(encoding="utf-8"))[0]
         return {}
 
+    sources = list(list_sources(s.corpus_dir))
     report = run_ingest(
-        list_sources(s.corpus_dir),
+        sources,
         parser_for=parser_for,
         embedder=embedder,
         index=index,
@@ -93,10 +99,35 @@ def ingest(
     )
     typer.echo(f"index {index.index_version} -> {s.index_dir}")
     typer.echo(f"documents: {report.n_documents}  chunks: {report.chunks_per_scope}")
+    if storage == "azure":
+        _publish_to_blob(sources, s.corpus_dir, s.index_dir, index.index_version)
     if report.issues:
         typer.echo(f"excluded ({len(report.issues)}):")
         for i in report.issues:
             typer.echo(f"  - {i.file}: {i.cause} [{i.status}]")
+
+
+def _publish_to_blob(sources: list, corpus_dir: Path, index_dir: Path, index_version: str) -> None:
+    """Upload corpus sources to <corpus>/<scope>/ and the snapshot to <index>/<version>/."""
+    from eki.adapters.storage.azure_blob import AzureBlobSettings, build_azure_blob_storage
+
+    blob = AzureBlobSettings()
+    try:
+        corpus_store = build_azure_blob_storage(container=blob.corpus_container)
+        index_store = build_azure_blob_storage(container=blob.index_container)
+    except ValueError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(2) from exc
+    for _scope, path in sources:
+        corpus_store.upload_file(path.relative_to(corpus_dir).as_posix(), path.read_bytes())
+    snapshot = [
+        f
+        for f in sorted(index_dir.iterdir())
+        if f.is_file() and (f.name == "manifest.json" or f.suffix in (".faiss", ".jsonl"))
+    ]
+    for f in snapshot:
+        index_store.upload_file(f"{index_version}/{f.name}", f.read_bytes())
+    typer.echo(f"blob: {len(sources)} sources, {len(snapshot)} snapshot files ({index_version})")
 
 
 @app.command()

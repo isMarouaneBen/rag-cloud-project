@@ -28,6 +28,11 @@ class ApiSettings(BaseSettings):
     api_max_body_bytes: int = Field(default=16_384, gt=0)
     frontend_dir: Path = Path("frontend/dist")
     cors_origins: str = ""  # comma-separated; empty = same-origin only, no CORS middleware
+    api_docs: bool | None = None  # Swagger UI; None = enabled outside prod only
+
+    @property
+    def docs_enabled(self) -> bool:
+        return self.api_docs if self.api_docs is not None else self.env != "prod"
 
     @field_validator("jwt_secret")
     @classmethod

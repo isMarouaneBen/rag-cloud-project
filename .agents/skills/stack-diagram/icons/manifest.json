@@ -46,5 +46,23 @@
     "url": "https://arch-center.azureedge.net/icons/Azure_Public_Service_Icons_V25.zip#Azure_Public_Service_Icons/Icons/management + governance/00001-icon-service-Monitor.svg",
     "file": "monitor.svg",
     "bytes": 1934
+  },
+  "user": {
+    "source": "lucide",
+    "url": "https://cdn.jsdelivr.net/npm/lucide-static/icons/user.svg",
+    "file": "user.svg",
+    "bytes": 371
+  },
+  "browser": {
+    "source": "lucide",
+    "url": "https://cdn.jsdelivr.net/npm/lucide-static/icons/globe.svg",
+    "file": "browser.svg",
+    "bytes": 404
+  },
+  "server": {
+    "source": "lucide",
+    "url": "https://cdn.jsdelivr.net/npm/lucide-static/icons/server.svg",
+    "file": "server.svg",
+    "bytes": 487
   }
 }

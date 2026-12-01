@@ -50,7 +50,11 @@ def create_app(
     app = FastAPI(
         title="Enterprise Knowledge Intelligence",
         version="0.1.0",
-        docs_url="/docs" if api.env != "prod" else None,
+        docs_url="/docs" if api.docs_enabled else None,
+        description=(
+            "Sign in with POST /auth/login, paste access_token into Authorize, "
+            "then POST /api/query. GET /health reports the loaded index."
+        ),
         redoc_url=None,
         lifespan=lifespan,
     )

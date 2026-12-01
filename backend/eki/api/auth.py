@@ -5,6 +5,7 @@ from datetime import UTC, datetime, timedelta
 
 import jwt
 from fastapi import Depends, Request
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel
 
 from eki.api.errors import ApiError
@@ -81,11 +82,14 @@ def get_api_settings(request: Request) -> ApiSettings:
     return request.app.state.api_settings
 
 
+# auto_error=False keeps our {error, detail, trace_id} 401; the scheme adds Swagger's Authorize.
+bearer = HTTPBearer(auto_error=False, bearerFormat="JWT", scheme_name="DemoToken")
+
+
 def get_current_user(
-    request: Request, settings: ApiSettings = Depends(get_api_settings)
+    request: Request, credentials: HTTPAuthorizationCredentials | None = Depends(bearer)
 ) -> TokenClaims:
-    header = request.headers.get("authorization", "")
-    scheme, _, token = header.partition(" ")
-    if scheme.lower() != "bearer" or not token.strip() or " " in token.strip():
+    token = credentials.credentials.strip() if credentials else ""
+    if not token or " " in token:
         raise ApiError(401, "missing_token", "Authentification requise.")
-    return decode_token(token.strip(), request.app.state.jwt_secret)
+    return decode_token(token, request.app.state.jwt_secret)

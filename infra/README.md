@@ -3,11 +3,11 @@
 Cette pile déploie l'infrastructure de la plateforme **Enterprise Knowledge Intelligence**
 sur Azure, conformément à `docs/ADR-002-deployment-terraform-ansible.md`.
 
-> **Périmètre actuel** : infrastructure uniquement (pas encore de Container App applicative).
-> L'API FastAPI (J4), l'adaptateur Blob et l'image Docker seront branchés en J11.
-> L'adaptateur embeddings Azure et le chat Entra ID sont implémentés en J2 ; leur validation
-> réelle nécessite l'endpoint provisionné et une identité autorisée. Le stockage Blob, l'environnement Container Apps, l'ACR et
-> Azure OpenAI sont prêts pour cette étape.
+> **Périmètre actuel** : infrastructure Azure + déploiement applicatif sur la VM de démonstration.
+> Le backend FastAPI sécurisé (JWT, ACL serveur, citations/abstention) et le frontend React
+> sont servis par la même image (`Dockerfile` multi-étapes) et déployés par
+> `playbooks/40-deploy-backend.yml`. Le Container App Terraform est optionnel et désactivé par
+> défaut (`enable_container_app=true`) ; l'environnement Container Apps reste provisionné.
 
 ## Architecture déployée
 
@@ -23,6 +23,8 @@ sur Azure, conformément à `docs/ADR-002-deployment-terraform-ansible.md`.
 | Key Vault | `kv-eki-<6>` | RBAC uniquement, secrets de l'API à venir |
 | Identités managées | `id-eki-api`, `id-eki-ingest` | AcrPull / Blob Reader / OpenAI User pour l'API ; Blob Contributor / OpenAI User pour l'ingestion |
 | Budget | `budget-eki` | Alertes 25/50/75/90/100 USD sur `rg-eki` |
+| VM applicative | `amine-lab-vm` | nginx HTTPS (443), redirection HTTP (80), API privée et accès local sur 8001 |
+| Container App (option) | `eki-backend` | Désactivé par défaut ; image ACR, identité `id-eki-api`, min 0 / max 1 |
 
 Région : **`germanywestcentral`**. La policy d'abonnement `sys.regionrestriction` n'autorise que
 `denmarkeast`, `austriaeast`, `switzerlandnorth`, `germanywestcentral` et `italynorth` ;
@@ -53,6 +55,8 @@ Toujours depuis `infra/ansible` :
 less ../generated/terraform-plan.txt          # revue humaine obligatoire
 ../.venv/bin/ansible-playbook playbooks/20-apply.yml -e confirm_apply=true
 ../.venv/bin/ansible-playbook playbooks/30-smoke.yml
+../.venv/bin/ansible-playbook playbooks/40-deploy-backend.yml \
+  -e eki_vm_host=eki-backend-demo-amine.denmarkeast.cloudapp.azure.com
 ```
 
 - `00-bootstrap.yml` : vérifie `az`, enregistre les providers Azure, refuse de continuer si le
@@ -66,6 +70,10 @@ less ../generated/terraform-plan.txt          # revue humaine obligatoire
   Environment, Key Vault, budget, puis effectue un appel chat et un appel embeddings réels.
 - `99-destroy.yml` : refuse de s'exécuter sans `-e confirm_destroy=true`; détruit tout ce que
   Terraform gère (le corpus Blob est perdu). À utiliser en fin de projet.
+- `40-deploy-backend.yml` : construit l'image backend avec l'index Azure (`data/index/A`),
+  déploie `eki serve` avec JWT/demo passwords persistés dans `/etc/eki/auth.env`, puis le
+  frontend React (construit dans l'image multi-étapes) derrière nginx. Prérequis local : le
+  snapshot `data/index/A` construit avec `azure:embeddings`.
 
 Pour relire les sorties Terraform :
 
@@ -103,19 +111,23 @@ des valeurs sensibles.
 
 ## Limites connues / prochaines étapes
 
-1. **API livrée, Container App absent** : `eki serve` fournit `/health`, `/auth/login`, `/api/query`
-   et sert le frontend depuis la même image (`Dockerfile` multi-étapes) ; aucun Container App n'est créé.
-2. **Adaptateur Blob absent** : `adapters/storage/` ne contient que `local_fs.py` ; à écrire en J11
-   avec `azure-storage-blob` + `azure-identity` (identité managée).
-3. **Adaptateur embeddings Azure implémenté en J2** : `azure:embeddings` produit des vecteurs
-   normalisés de 1536 dimensions ; reconstruire tout ancien index bge-m3. La recette live
-   reste à exécuter, voir `docs/J2-ingestion.md`.
-4. **Adaptateur LLM Azure** : `PydanticAILLM` utilise désormais Entra ID pour `azure:chat`,
-   avec `AZURE_OPENAI_ENDPOINT` issu de la sortie Terraform `openai_endpoint` ; sans clé API.
-5. **Container App** : à ajouter dans Terraform en J11 (image ACR, identité `id-eki-api`, ingress
-   8000, min 0 / max 1, probe `/health`, secrets `EKI_JWT_SECRET` et `EKI_DEMO_PASSWORD_*` depuis
-   Key Vault, `EKI_ENV=prod`, `EKI_CONFIG=production.yaml`). Static Web Apps (J12) devient optionnel.
-6. **Corpus** : 14 documents synthétiques livrés localement en J2 ; upload Blob prévu en J11.
+1. **Container App** : le chemin Terraform est prêt mais désactivé ; la démo live tourne sur la
+   VM. Ses secrets passent encore par des variables Terraform sensibles (Key Vault à brancher). L'image poussée dans ACR doit être reconstruite avec `--build-arg INDEX_DIR=data/index/A`
+   (embeddings Azure 1536 dimensions) avant activation.
+2. **Index local vs cloud** : `data/index/current` (bge-m3, 1024 dims) sert au développement local ;
+   `data/index/A` (Azure, 1536 dims) est le snapshot cloud. Ne pas mélanger les deux.
+3. **HTTPS** : le nom DNS public de la VM doit pointer vers son IP. Le NSG doit autoriser TCP 80
+   (validation ACME et redirection) et 443 (application). Certbot renouvelle le certificat et
+   recharge nginx via un hook. Le backend reste accessible en local sur 127.0.0.1:8001.
+4. **State Terraform** : local et non partagé ; le backend distant reste P2.
+5. **VM** : `vm.tf` crée une VM dédiée mais l'état actuel contient uniquement ses ressources
+   réseau ; la démo utilise la VM lab `amine-lab-vm`. Ne pas appliquer `vm.tf` sans décider
+   quelle VM reste la cible.
+6. **Static website** : le frontend React est prévu pour le même origin que l'API ; le site
+   statique Blob (`$web`) ne peut pas proxifier `/api` et `/auth` et n'est pas la cible de démo.
+7. **Adaptateur Blob** : `eki ingest --storage azure` téléverse le corpus (`corpus/<scope>/…`) et le
+   snapshot (`index/<version>/…`) avec Entra ID (`AZURE_STORAGE_BLOB_ENDPOINT`). L'API lit encore
+   le snapshot copié dans l'image, pas directement depuis Blob.
 
 > **Note (provider)** : la gestion Terraform du storage Blob nécessite actuellement la clé
 > partagée (`azurerm_storage_account`). Le refactor vers un provider data-plane dédié

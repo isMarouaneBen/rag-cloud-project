@@ -1,0 +1,260 @@
+---
+# Deploy the secure FastAPI backend (JWT + server-side ACL) and the React frontend.
+#
+# Target: the lab VM that already hosts the demo. Override the host with
+#   -e eki_vm_host=<public-dns-name>
+# The Terraform VM (infra/terraform/vm.tf) is optional and not required by this playbook.
+#
+# Local prerequisite: an Azure index snapshot in data/index/A, built with
+#   eki ingest --config evaluation/configs/A.yaml --out data/index/A
+# The multi-stage Dockerfile builds the React frontend on the VM.
+- name: Resolve the deployment host
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Load Azure context
+      ansible.builtin.import_tasks: ../tasks/azure-context.yml
+
+    - name: Read Terraform outputs
+      ansible.builtin.command:
+        cmd: terraform output -json
+      args:
+        chdir: "{{ terraform_dir }}"
+      environment: "{{ terraform_env }}"
+      register: tf_outputs
+      changed_when: false
+
+    - name: Parse Terraform outputs
+      ansible.builtin.set_fact:
+        out: "{{ tf_outputs.stdout | from_json }}"
+
+    - name: Require an explicit backend VM host
+      ansible.builtin.assert:
+        that:
+          - eki_vm_host | default('') | length > 0
+        fail_msg: >-
+          Set eki_vm_host to the VM that runs the backend, e.g.
+          -e eki_vm_host=eki-backend-demo-amine.denmarkeast.cloudapp.azure.com
+
+    - name: Add the backend VM to the inventory
+      ansible.builtin.add_host:
+        name: eki-vm
+        ansible_host: "{{ eki_vm_host }}"
+        ansible_user: "{{ eki_vm_user | default('azureuser') }}"
+        ansible_ssh_private_key_file: "{{ eki_ssh_key | default(lookup('env', 'HOME') ~ '/.ssh/id_ed25519') }}"
+        ansible_python_interpreter: auto_silent
+        eki_openai_endpoint: "{{ out.openai_endpoint.value }}"
+        eki_api_client_id: "{{ out.api_identity_client_id.value }}"
+
+- name: Configure and run the backend and frontend
+  hosts: eki-vm
+  become: true
+  vars:
+    app_dir: /opt/eki
+    index_snapshot: data/index/A
+  tasks:
+    - name: Ensure the frontend sources and Azure index exist
+      ansible.builtin.stat:
+        path: "{{ playbook_dir }}/../../../{{ item }}"
+      delegate_to: localhost
+      become: false
+      register: local_artifacts
+      loop:
+        - frontend/package-lock.json
+        - "{{ index_snapshot }}/manifest.json"
+
+    - name: Fail before touching the VM when an artifact is missing
+      ansible.builtin.assert:
+        that:
+          - local_artifacts.results | selectattr('stat.exists', 'equalto', true) | list | length == 2
+        fail_msg: >-
+          Missing build input. Make sure frontend/ is checked out and
+          {{ index_snapshot }}/manifest.json exists (Azure embeddings index).
+
+    - name: Ensure Docker is installed
+      ansible.builtin.apt:
+        name: [docker.io, certbot, curl]
+        state: present
+        update_cache: true
+
+    - name: Ensure Docker service is running
+      ansible.builtin.service:
+        name: docker
+        state: started
+        enabled: true
+
+    - name: Create application directories
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        mode: "0755"
+      loop:
+        - "{{ app_dir }}"
+        - "{{ app_dir }}/data/index"
+        - "{{ app_dir }}/frontend"
+
+    - name: Restrict the credential directory to root
+      ansible.builtin.file:
+        path: /etc/eki
+        state: directory
+        mode: "0700"
+
+    - name: Copy backend package
+      when: eki_backend_image is not defined
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../../../backend/"
+        dest: "{{ app_dir }}/backend/"
+
+    - name: Copy Dockerfile and build context metadata
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../../../{{ item }}"
+        dest: "{{ app_dir }}/{{ item }}"
+      loop:
+        - Dockerfile
+        - .dockerignore
+
+    - name: Copy the Azure index snapshot
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../../../{{ index_snapshot }}/"
+        dest: "{{ app_dir }}/{{ index_snapshot }}/"
+
+    - name: Copy experiment configurations and provider profiles
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../../../{{ item }}/"
+        dest: "{{ app_dir }}/{{ item }}/"
+      loop:
+        - evaluation/configs
+        - evaluation/providers
+
+    - name: Create the frontend source directory
+      ansible.builtin.file:
+        path: "{{ app_dir }}/frontend/src"
+        state: directory
+        mode: "0755"
+
+    - name: Copy the frontend sources (built in the image) and the nginx configuration
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../../../frontend/{{ item }}"
+        dest: "{{ app_dir }}/frontend/{{ item }}"
+      loop:
+        - src/
+        - index.html
+        - package.json
+        - package-lock.json
+        - tsconfig.json
+        - vite.config.ts
+        - nginx.conf
+
+    - name: Configure the certificate hostname
+      ansible.builtin.replace:
+        path: "{{ app_dir }}/frontend/nginx.conf"
+        regexp: EKI_PUBLIC_HOST
+        replace: "{{ eki_vm_host }}"
+
+    - name: Obtain the public certificate
+      ansible.builtin.script: "../files/issue-demo-cert.sh {{ eki_vm_host | quote }}"
+
+    - name: Reload nginx after certificate renewals
+      ansible.builtin.copy:
+        dest: /etc/letsencrypt/renewal-hooks/deploy/eki-nginx
+        mode: "0755"
+        content: |
+          #!/bin/sh
+          docker exec eki-frontend-proxy nginx -s reload
+
+    - name: Enable certificate renewal
+      ansible.builtin.systemd:
+        name: certbot.timer
+        enabled: true
+        state: started
+
+    - name: Check for credentials from an earlier playbook deployment
+      ansible.builtin.stat:
+        path: "{{ app_dir }}/secrets.env"
+      register: previous_credentials
+
+    - name: Preserve prior demo credentials on migration
+      ansible.builtin.copy:
+        remote_src: true
+        src: "{{ app_dir }}/secrets.env"
+        dest: /etc/eki/auth.env
+        force: false
+        mode: "0600"
+      when: previous_credentials.stat.exists
+      no_log: true
+
+    - name: Generate persistent demo secrets on first deployment
+      ansible.builtin.copy:
+        dest: /etc/eki/auth.env
+        mode: "0600"
+        force: false
+        content: |
+          EKI_JWT_SECRET={{ lookup('password', '/dev/null length=64 chars=ascii_letters,digits') }}
+          EKI_DEMO_PASSWORD_IT={{ lookup('password', '/dev/null length=32 chars=ascii_letters,digits') }}
+          EKI_DEMO_PASSWORD_RH={{ lookup('password', '/dev/null length=32 chars=ascii_letters,digits') }}
+          EKI_DEMO_PASSWORD_ADMIN={{ lookup('password', '/dev/null length=32 chars=ascii_letters,digits') }}
+      no_log: true
+
+    - name: Rotate the IT demo password when requested
+      ansible.builtin.lineinfile:
+        path: /etc/eki/auth.env
+        regexp: '^EKI_DEMO_PASSWORD_IT='
+        line: "EKI_DEMO_PASSWORD_IT={{ lookup('password', '/dev/null length=40 chars=ascii_letters,digits') }}"
+        mode: "0600"
+      no_log: true
+      when: eki_rotate_it_password | default(false) | bool
+
+    - name: Write the non-secret runtime environment
+      ansible.builtin.copy:
+        dest: "{{ app_dir }}/eki.env"
+        mode: "0640"
+        content: |
+          EKI_ENV=prod
+          EKI_API_DOCS=true
+          EKI_CONFIG=evaluation/configs/A.yaml
+          EKI_PROVIDERS=evaluation/providers/azure.yaml
+          EKI_INDEX_DIR=/app/data/index/current
+          EKI_LLM_MODEL=azure:chat
+          EKI_EMBEDDING_MODEL=azure:embeddings
+          EKI_API_REQUEST_TIMEOUT_S=90
+          EKI_CORS_ORIGINS={{ eki_cors_origins | default('') }}
+          AZURE_OPENAI_ENDPOINT={{ eki_openai_endpoint }}
+          OPENAI_API_VERSION=2024-10-21
+          AZURE_CLIENT_ID={{ eki_api_client_id }}
+          OMP_NUM_THREADS=1
+          OPENBLAS_NUM_THREADS=1
+
+    - name: Build the backend image (Azure index snapshot)
+      ansible.builtin.command:
+        cmd: >-
+          docker build --build-arg INDEX_DIR={{ index_snapshot }}
+          -t eki-backend:deployed .
+      args:
+        chdir: "{{ app_dir }}"
+      register: docker_build
+      changed_when: "'naming to' in docker_build.stdout or 'writing image' in docker_build.stdout"
+      when: eki_backend_image is not defined
+
+    - name: Activate the backend and HTTPS proxy with rollback
+      ansible.builtin.script: >-
+        ../files/activate-demo.sh {{ eki_vm_host | quote }}
+        {{ eki_backend_image | default('eki-backend:deployed') | quote }}
+        {{ (app_dir ~ '/frontend/nginx.conf') | quote }}
+
+    - name: Verify the public HTTPS endpoint from the operator machine
+      ansible.builtin.uri:
+        url: "https://{{ eki_vm_host }}/health"
+        return_content: true
+      delegate_to: localhost
+      become: false
+      register: public_health
+      failed_when: public_health.status != 200 or not public_health.json.frontend
+
+    - name: Stop the legacy public backend after HTTPS verification
+      ansible.builtin.shell: |
+        if docker ps --format '{{ '{{' }}.Names{{ '}}' }}' | grep -qx eki-backend; then
+          docker update --restart=no eki-backend >/dev/null
+          docker stop eki-backend
+        fi
+      register: legacy_stop
+      changed_when: legacy_stop.stdout != ''
