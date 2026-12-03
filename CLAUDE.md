@@ -24,6 +24,11 @@ reuses index A for the advanced pipeline. Never apply the cosine min_score to RR
 Filter scopes before reranking/generation; preserve the original query and fail closed on invalid
 reranker IDs. Production readiness still requires live evaluation, API auth and operational checks.
 
+ADR-005 records that the live demo runs on a VM (`infra/ansible/playbooks/40-deploy-backend.yml`,
+image tagged with the git SHA) rather than Container Apps, which stays optional in Terraform.
+CI gates on `evaluation/gate-offline.yaml` (ACL leaks, abstention regression vs
+`evaluation/baselines/offline-A.json`); `evaluation/gate.yaml` is the live RAGAS release gate.
+
 ## Commands
 
 Python 3.13 venv at `.venv` (Windows: `.venv\Scripts\...`). The package is installed from `backend/`.

@@ -40,9 +40,8 @@ variable "expires_on" {
 }
 
 variable "operator_object_id" {
-  description = "Entra ID object id of the human operator. When set, the operator gets Blob contributor, Key Vault secrets officer and OpenAI user roles. Set by Ansible."
+  description = "Entra ID object id of the human operator. The operator gets Blob contributor, Key Vault secrets officer and OpenAI user roles. Required so a bare apply cannot silently revoke them; Ansible sets it (empty when no signed-in user)."
   type        = string
-  default     = null
 }
 
 variable "budget_amount_usd" {
@@ -64,9 +63,8 @@ variable "budget_end_date" {
 }
 
 variable "budget_contact_emails" {
-  description = "Email addresses notified at 25/50/75/90/100% of the budget. Set by Ansible from the signed-in account."
+  description = "Email addresses notified at 25/50/75/90/100% of the budget. Required so a bare apply cannot silently drop the alerts; Ansible sets it from the signed-in account."
   type        = list(string)
-  default     = []
 }
 
 variable "openai_chat_model" {

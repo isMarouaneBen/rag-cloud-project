@@ -1,4 +1,5 @@
 import asyncio
+import math
 
 from fastapi import APIRouter, Depends, Request
 
@@ -19,6 +20,7 @@ router = APIRouter()
         400: {"model": ErrorResponse},
         401: {"model": ErrorResponse},
         403: {"model": ErrorResponse},
+        429: {"model": ErrorResponse},
         504: {"model": ErrorResponse},
     },
 )
@@ -29,6 +31,14 @@ async def query(
     settings: ApiSettings = Depends(get_api_settings),
 ) -> Answer:
     rt: Runtime = request.app.state.runtime
+    retry_after = request.app.state.query_limiter.hit(user.sub)
+    if retry_after is not None:
+        raise ApiError(
+            429,
+            "rate_limited",
+            "Trop de requêtes, réessayez dans un instant.",
+            headers={"Retry-After": str(max(1, math.ceil(retry_after)))},
+        )
     if len(body.question) > rt.settings.retrieval.max_query_chars:
         raise ApiError(400, "validation_error", "question: trop longue")
     try:

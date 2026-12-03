@@ -9,5 +9,6 @@ owner       = "student"
 expires_on  = "2026-12-06"
 
 budget_amount_usd = 100
-# budget_contact_emails = ["you@example.com"]
-# operator_object_id    = "<your-entra-object-id>"
+# Required by Terraform so a bare apply cannot revoke them:
+budget_contact_emails = ["you@example.com"]
+operator_object_id    = "<your-entra-object-id>"

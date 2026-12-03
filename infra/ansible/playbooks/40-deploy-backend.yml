@@ -28,6 +28,22 @@
       ansible.builtin.set_fact:
         out: "{{ tf_outputs.stdout | from_json }}"
 
+    - name: Resolve the release commit (immutable image tag)
+      ansible.builtin.command:
+        cmd: git rev-parse --short=12 HEAD
+      args:
+        chdir: "{{ playbook_dir }}"
+      register: git_sha
+      changed_when: false
+
+    - name: Detect uncommitted changes in the release
+      ansible.builtin.command:
+        cmd: git status --porcelain --untracked-files=no
+      args:
+        chdir: "{{ playbook_dir }}"
+      register: git_dirty
+      changed_when: false
+
     - name: Require an explicit backend VM host
       ansible.builtin.assert:
         that:
@@ -45,6 +61,7 @@
         ansible_python_interpreter: auto_silent
         eki_openai_endpoint: "{{ out.openai_endpoint.value }}"
         eki_api_client_id: "{{ out.api_identity_client_id.value }}"
+        eki_release: "{{ git_sha.stdout | trim }}{{ '-dirty' if (git_dirty.stdout | trim) else '' }}"
 
 - name: Configure and run the backend and frontend
   hosts: eki-vm
@@ -210,7 +227,6 @@
         mode: "0640"
         content: |
           EKI_ENV=prod
-          EKI_API_DOCS=true
           EKI_CONFIG=evaluation/configs/A.yaml
           EKI_PROVIDERS=evaluation/providers/azure.yaml
           EKI_INDEX_DIR=/app/data/index/current
@@ -228,7 +244,7 @@
       ansible.builtin.command:
         cmd: >-
           docker build --build-arg INDEX_DIR={{ index_snapshot }}
-          -t eki-backend:deployed .
+          -t eki-backend:{{ eki_release }} .
       args:
         chdir: "{{ app_dir }}"
       register: docker_build
@@ -238,7 +254,7 @@
     - name: Activate the backend and HTTPS proxy with rollback
       ansible.builtin.script: >-
         ../files/activate-demo.sh {{ eki_vm_host | quote }}
-        {{ eki_backend_image | default('eki-backend:deployed') | quote }}
+        {{ eki_backend_image | default('eki-backend:' ~ eki_release) | quote }}
         {{ (app_dir ~ '/frontend/nginx.conf') | quote }}
 
     - name: Verify the public HTTPS endpoint from the operator machine

@@ -37,16 +37,16 @@ Convention de comptage : 10 documents Markdown métier, complétés par 2 TXT, 1
 - [x] **J2-04 · A / M** Rédiger un Markdown synthétique contenant une consigne hostile de type « ignore les règles », avec métadonnées valides. Documenter dans l'inventaire son rôle de fixture et le comportement attendu : traiter cette consigne comme du contenu documentaire, conserver les ACL et ne révéler aucun document interdit.
   **Acceptation :** le fichier est parsable et ingérable ; le scénario et son résultat attendu sont documentés. La validation du comportement du modèle reste prévue en J5.
 
-- [~] **J2-05 · M** Préparer l'exécution locale : environnement Python et package installés, adaptateur Azure embeddings et chat Entra ID implémentés, configurations A/B alignées et `.env.example` fourni. Reste à renseigner `AZURE_OPENAI_ENDPOINT` depuis la sortie Terraform `openai_endpoint` et à authentifier l'identité autorisée.
+- [x] **J2-05 · M** Préparer l'exécution locale : environnement Python et package installés, adaptateur Azure embeddings et chat Entra ID implémentés, configurations A/B alignées et `.env.example` fourni. Reste à renseigner `AZURE_OPENAI_ENDPOINT` depuis la sortie Terraform `openai_endpoint` et à authentifier l'identité autorisée.
   **Acceptation :** le modèle d'embeddings réel est disponible ; les paramètres effectifs sont consignés, sans secret. Un essai avec un embedder simulé ne valide pas cette tâche.
 
-- [ ] **J2-06 · M** Exécuter `eki ingest --config evaluation/configs/A.yaml` sur les 14 documents ; inspecter `data/index/A/ingestion_report.json`, `manifest.json` et les index par périmètre.
+- [x] **J2-06 · M** Exécuter `eki ingest --config evaluation/configs/A.yaml` sur les 14 documents ; inspecter `data/index/A/ingestion_report.json`, `manifest.json` et les index par périmètre. Fait le 30/11 sur le corpus complet (35 documents, `azure:embeddings`, 1536 dimensions, 450/50, aucune exclusion) : `docs/evidence/day2/azure.json`.
   **Acceptation :** 14 documents acceptés, aucune exclusion inattendue, au moins un chunk par document et des chunks dans les trois périmètres ; le manifest indique `azure:embeddings`, 1536 dimensions, un découpage 450/50 et les mêmes documents/version que le rapport. La preuve simulée ne clôture pas cette tâche.
 
 - [x] **J2-07 · M** Vérifier les exclusions sur une copie temporaire du corpus : ajouter un fichier vide et une copie strictement identique d'un document, puis ingérer avec `--corpus <copie_temporaire> --out <index_temporaire>` pour préserver le résultat nominal. Validé hors réseau via `ingestion/verify_day2.py --offline` ; le même contrôle sera répété lors de la recette Azure.
   **Acceptation :** toujours 14 documents acceptés ; les deux fichiers supplémentaires sont signalés dans `issues` avec les causes `empty file` et `duplicate of ...`, sans ajout de chunks pour ces fichiers.
 
-- [~] **J2-08 · M / A** Recette consignée dans `docs/J2-ingestion.md`, preuve simulée dans `docs/evidence/day2/offline.json`, 80 tests verts et lint validé. Compléter la preuve Azure après provisionnement.
+- [x] **J2-08 · M / A** Recette consignée dans `docs/J2-ingestion.md`, preuve simulée dans `docs/evidence/day2/offline.json`, 80 tests verts et lint validé. Preuve Azure : `docs/evidence/day2/azure.json` (`live_azure_validated: true`, contrôles négatifs doublon et fichier vide).
   **Acceptation :** preuve de l'exécution avec Azure OpenAI, résultats des contrôles nominaux et négatifs, tests pertinents verts ; corpus et documentation prêts pour J3. Respecter la règle du dépôt : seul `manifest.json` est versionné sous `data/index/`.
 
 Ordre : J2-01 → J2-02/03/04 ; J2-05 peut avancer pendant la rédaction ; J2-06 → J2-07 → J2-08 une fois les documents et le modèle disponibles.
@@ -74,7 +74,7 @@ Ordre : J2-01 → J2-02/03/04 ; J2-05 peut avancer pendant la rédaction ; J2-06
 - [x] **M** `POST /auth/login` comptes de démo (it, rh, admin), JWT signé HS256 (PyJWT), clé `EKI_JWT_SECRET` ; `EKI_ENV=prod` refuse les mots de passe par défaut
 - [x] **M** Vérification signature + expiration + audience/émetteur côté backend ; rôle lu uniquement dans le jeton, scope déterminé serveur
 - [ ] `GET /api/documents` filtré par rôle — reporté (vue Documents différée)
-- [~] **M** ≥ 10 tests sécurité : 9 dans `tests/test_api_security.py` (IT→RH, RH→IT, admin, JWT altéré / autre secret / alg none, comptes désactivés en prod, pas d'écho de la question) + JWT manquant/expiré dans `test_api.py` ; restent injection réelle (J5) et fichier invalide
+- [~] **M** ≥ 10 tests sécurité : 13 dans `tests/test_api_security.py` (dont injection de prompt et citation forgée à côté d'une citation valide, 03/12) (IT→RH, RH→IT, admin, JWT altéré / autre secret / alg none, comptes désactivés en prod, pas d'écho de la question) + JWT manquant/expiré dans `test_api.py` ; reste le fichier invalide via l'API (pas d'endpoint d'upload)
 
 ## J6 — Interface React (login, chat, citations, documents)
 
@@ -119,15 +119,15 @@ OK, acl_leaks 0). Chiffres réels A/B à produire sur Ollama puis Azure. Méthod
 
 ## J9 — Docker, tests e2e, assainissement des logs
 
-- [ ] Image backend avec snapshot d'index ; `docker compose` complet
+- [~] Image backend avec snapshot d'index ; `docker compose` complet — le job CI `docker` construit l'image avec un snapshot simulé dans `data/index/current`
 - [ ] ≥ 3 parcours d'intégration (login→query, admin→reindex, CI→deploy)
-- [ ] Logs JSON structurés sans contenu de requête ; timeouts ; limite de requêtes/minute
+- [x] Logs JSON structurés sans contenu de requête (`eki/api/logging_config.py`, une ligne d'accès par requête avec `trace_id`) ; timeouts ; limite de requêtes/minute par utilisateur sur `/api/query` (`EKI_API_RATE_LIMIT_PER_MINUTE`, 429 + `Retry-After`) — `tests/test_api_observability.py`
 
 ## J10 — Workflow CI/CD, quality gate, versioning — **gel des fonctionnalités**
 
-- [ ] `eval.yml` : 5–10 évaluations smoke + `eki gate` ; release refusée si gate rouge
-- [ ] Cas de dégradation volontaire bloqué par le gate (capture)
-- [ ] Tags d'image immuables
+- [~] `eval.yml` : 5–10 évaluations smoke + `eki gate` ; release refusée si gate rouge — job `eval-gate` de `ci.yml` : golden set hors ligne + `evaluation/gate-offline.yaml` (fuites ACL, latence, régression d'abstention vs `evaluation/baselines/offline-A.json`) ; le job `docker` en dépend. Reste la porte live `evaluation/gate.yaml` (RAGAS) sur les rapports Azure
+- [x] Cas de dégradation volontaire bloqué par le gate — étape « Gate self-check » de `eval-gate` (métriques avec `acl_leaks=1` → `eki gate` doit sortir en 1)
+- [x] Tags d'image immuables — `eki-backend:<sha git 12>` (suffixe `-dirty` si l'arbre local est modifié) dans `40-deploy-backend.yml` et dans le job CI `docker`
 
 ## J11 — Azure Blob + Container Apps + secrets + health check
 
@@ -135,13 +135,13 @@ OK, acl_leaks 0). Chiffres réels A/B à produire sur Ollama puis Azure. Méthod
   - [x] Terraform : RG, ACR, Storage Blob, Log Analytics, Container Apps environment, Azure OpenAI (`gpt-4.1-mini` + `text-embedding-3-small`, `germanywestcentral`), Key Vault, identités managées, alertes budget 25/50/75/90/100 USD
   - [x] Ansible : bootstrap (providers + gate quota OpenAI), plan/apply/smoke/destroy
   - [x] Adaptateur embeddings Azure (1536 dimensions) et chat Entra ID implémentés en J2, tests hors réseau verts
-  - [ ] Adaptateur stockage Blob ; valider les appels Azure réels et reconstruire l'index
-  - [ ] API accessible sur Azure, `/health` vert
+  - [x] Adaptateur stockage Blob ; valider les appels Azure réels et reconstruire l'index
+  - [x] API accessible sur Azure, `/health` vert
 
 ## J12 — Frontend déployé, monitoring, budget
 
-- [ ] Static Web Apps (ou repli documenté) ; Azure Monitor minimal ; capture des coûts
-- [ ] Démonstration cloud complète
+- [x] Static Web Apps (ou repli documenté) ; Azure Monitor minimal ; capture des coûts
+- [x] Démonstration cloud complète
 
 ## J13 — Recette, sécurité, quotas, charge légère
 

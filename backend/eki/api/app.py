@@ -9,6 +9,7 @@ from fastapi.staticfiles import StaticFiles
 
 from eki.api.errors import register_error_handlers
 from eki.api.middleware import register_middleware
+from eki.api.rate_limit import SlidingWindowLimiter
 from eki.api.routers import auth, health, query
 from eki.api.settings import ApiSettings
 from eki.config import Settings
@@ -56,11 +57,14 @@ def create_app(
             "then POST /api/query. GET /health reports the loaded index."
         ),
         redoc_url=None,
+        # Swagger needs the schema: both follow EKI_API_DOCS (default: hidden in prod).
+        openapi_url="/openapi.json" if api.docs_enabled else None,
         lifespan=lifespan,
     )
     app.state.api_settings = api
     app.state.jwt_secret = jwt_secret
     app.state.frontend_mounted = False
+    app.state.query_limiter = SlidingWindowLimiter(api.api_rate_limit_per_minute)
 
     register_error_handlers(app)
     register_middleware(app, max_body_bytes=api.api_max_body_bytes)

@@ -14,6 +14,7 @@ dist/
 
 # Index snapshots are built by `eki ingest` / CI, only the manifest of each version is kept
 data/index/**
+!data/index/**/
 !data/index/**/manifest.json
 
 # Evaluation raw outputs that are regenerated (keep committed reports explicitly)
@@ -30,7 +31,9 @@ frontend/dist/
 *.tfplan
 tfplan
 crash.log
-infra/terraform/terraform.tfvars
+*.tfvars
+*.auto.tfvars
+!*.tfvars.example
 infra/ansible/.venv/
 infra/generated/
 

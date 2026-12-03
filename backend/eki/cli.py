@@ -100,34 +100,62 @@ def ingest(
     typer.echo(f"index {index.index_version} -> {s.index_dir}")
     typer.echo(f"documents: {report.n_documents}  chunks: {report.chunks_per_scope}")
     if storage == "azure":
-        _publish_to_blob(sources, s.corpus_dir, s.index_dir, index.index_version)
+        ingested = {d.source_ref for d in report.documents}
+        kept = [
+            (scope, path)
+            for scope, path in sources
+            if f"{s.corpus_dir.as_posix()}/{scope.value}/{path.name}" in ingested
+        ]
+        _publish_to_blob(kept, s.corpus_dir, s.index_dir, index.index_version)
     if report.issues:
         typer.echo(f"excluded ({len(report.issues)}):")
         for i in report.issues:
             typer.echo(f"  - {i.file}: {i.cause} [{i.status}]")
 
 
-def _publish_to_blob(sources: list, corpus_dir: Path, index_dir: Path, index_version: str) -> None:
-    """Upload corpus sources to <corpus>/<scope>/ and the snapshot to <index>/<version>/."""
+def _publish_to_blob(
+    sources: list,
+    corpus_dir: Path,
+    index_dir: Path,
+    index_version: str,
+    *,
+    corpus_store=None,
+    index_store=None,
+) -> None:
+    """Upload ingested sources to <corpus>/<scope>/ and the snapshot to <index>/<version>/.
+
+    Only documents that made it into the index are published. manifest.json is uploaded last,
+    so a reader never sees a manifest whose FAISS/JSONL files are still missing.
+    """
+    from azure.core.exceptions import AzureError
+
     from eki.adapters.storage.azure_blob import AzureBlobSettings, build_azure_blob_storage
 
-    blob = AzureBlobSettings()
     try:
-        corpus_store = build_azure_blob_storage(container=blob.corpus_container)
-        index_store = build_azure_blob_storage(container=blob.index_container)
+        if corpus_store is None or index_store is None:
+            blob = AzureBlobSettings()
+            corpus_store = build_azure_blob_storage(container=blob.corpus_container)
+            index_store = build_azure_blob_storage(container=blob.index_container)
     except ValueError as exc:
         typer.echo(str(exc), err=True)
         raise typer.Exit(2) from exc
-    for _scope, path in sources:
-        corpus_store.upload_file(path.relative_to(corpus_dir).as_posix(), path.read_bytes())
-    snapshot = [
-        f
-        for f in sorted(index_dir.iterdir())
-        if f.is_file() and (f.name == "manifest.json" or f.suffix in (".faiss", ".jsonl"))
+    files = [
+        f for f in sorted(index_dir.iterdir()) if f.is_file() and f.suffix in (".faiss", ".jsonl")
     ]
-    for f in snapshot:
-        index_store.upload_file(f"{index_version}/{f.name}", f.read_bytes())
-    typer.echo(f"blob: {len(sources)} sources, {len(snapshot)} snapshot files ({index_version})")
+    manifest = index_dir / "manifest.json"
+    try:
+        for _scope, path in sources:
+            corpus_store.upload_file(path.relative_to(corpus_dir).as_posix(), path.read_bytes())
+        for f in [*files, manifest]:
+            index_store.upload_file(f"{index_version}/{f.name}", f.read_bytes())
+    except AzureError as exc:
+        typer.echo(
+            f"blob upload failed ({type(exc).__name__}): check AZURE_STORAGE_BLOB_ENDPOINT and "
+            "the Storage Blob Data Contributor role of the signed-in identity.",
+            err=True,
+        )
+        raise typer.Exit(1) from exc
+    typer.echo(f"blob: {len(sources)} sources, {len(files) + 1} snapshot files ({index_version})")
 
 
 @app.command()
@@ -221,6 +249,7 @@ def serve(
     import uvicorn
 
     from eki.api.app import create_app
+    from eki.api.logging_config import configure_logging
     from eki.api.settings import ApiSettings
 
     s = _settings(
@@ -232,10 +261,12 @@ def serve(
         _runtime(s)  # fail closed before binding the port; the app reloads it in its lifespan
         api_settings = ApiSettings(**({"frontend_dir": frontend_dir} if frontend_dir else {}))
         application = create_app(s, api_settings=api_settings)
+        configure_logging(api_settings.log_format)
     except (RuntimeError, ValueError) as exc:
         typer.echo(str(exc), err=True)
         raise typer.Exit(2) from exc
-    uvicorn.run(application, host=host, port=port, workers=1, log_level="info")
+    # eki.api writes its own structured access line (with trace_id): uvicorn's is redundant.
+    uvicorn.run(application, host=host, port=port, workers=1, log_level="info", access_log=False)
 
 
 @app.command()

@@ -12,6 +12,7 @@ benchmark **RAGAS** de deux configurations, **quality gate** CI et déploiement 
 - Déploiement Azure Terraform + Ansible : [`docs/ADR-002-deployment-terraform-ansible.md`](docs/ADR-002-deployment-terraform-ansible.md) et [`infra/README.md`](infra/README.md)
 - RAG avancé : [`docs/ADR-003-advanced-rag.md`](docs/ADR-003-advanced-rag.md) — FAISS + BM25, fusion RRF, reformulation, reranking et contexte borné.
 - Fournisseurs de modèles interchangeables : [`docs/ADR-004-provider-profiles.md`](docs/ADR-004-provider-profiles.md) — profils YAML `evaluation/providers/` (Ollama local, serveur compatible OpenAI, OpenAI, Azure OpenAI).
+- Démonstration sur VM plutôt que Container Apps : [`docs/ADR-005-deploiement-vm.md`](docs/ADR-005-deploiement-vm.md).
 
 ## Démarrage local
 
@@ -24,8 +25,15 @@ python ingestion/build_index.py --config evaluation/configs/A.yaml --out data/in
 eki ask "Comment me connecter au VPN ?" --role it --config evaluation/configs/A.yaml    # réponse citée ou abstention
 eki serve --config evaluation/configs/A.yaml                                           # API + interface web sur http://127.0.0.1:8000
 python ingestion/verify_day3.py --index data/index/A                                   # 10 questions, 3 rôles, 0 fuite ACL
-eki gate metrics.json --baseline baseline.json                                         # quality gate (J7)
+python evaluation/run_eval.py --offline --skip-tests --tag ci                          # évaluation hors ligne (CI)
+eki gate evaluation/reports/metrics_ci.json --gate-config evaluation/gate-offline.yaml --baseline evaluation/baselines/offline-A.json
 ```
+
+La CI (`.github/workflows/ci.yml`) enchaîne lint + tests, l'évaluation hors ligne bloquée par
+`evaluation/gate-offline.yaml` (fuite ACL, latence, régression d'abstention), puis la construction
+de l'image Docker taguée par le SHA du commit. La porte de release complète (RAGAS,
+`evaluation/gate.yaml`) s'applique aux rapports Azure. L'image embarque un snapshot : le
+construire avant `docker build` (`--out data/index/current`, ou `--build-arg INDEX_DIR=data/index/A`).
 
 Les modèles ne sont pas nommés dans A/B mais dans un profil `evaluation/providers/*.yaml`
 (ADR-004). En production, rien à faire : les configurations pointent sur `azure.yaml` et
@@ -60,10 +68,12 @@ La démonstration live tourne sur une VM Azure : `eki serve` (JWT HS256, ACL ser
 même origine HTTPS derrière nginx. [Ouvrir la démo](https://eki-backend-demo-amine.denmarkeast.cloudapp.azure.com/).
 Déploiement applicatif : `ansible-playbook playbooks/40-deploy-backend.yml -e eki_vm_host=<vm>`
 depuis `infra/ansible`. Le Container App reste une option Terraform désactivée par défaut
-(`enable_container_app=true`).
+(`enable_container_app=false`) ; le choix de la VM est consigné dans
+[`docs/ADR-005-deploiement-vm.md`](docs/ADR-005-deploiement-vm.md).
 
-Swagger UI est désactivé quand `EKI_ENV=prod`, sauf si `EKI_API_DOCS=true` (activé sur la démo :
-[Swagger UI](https://eki-backend-demo-amine.denmarkeast.cloudapp.azure.com/docs)).
+Swagger UI et `openapi.json` sont désactivés quand `EKI_ENV=prod`, sauf si `EKI_API_DOCS=true`
+(non activé sur la démo). L'API journalise une ligne JSON par requête (avec `trace_id`, jamais la
+question) et limite `/api/query` à `EKI_API_RATE_LIMIT_PER_MINUTE` requêtes par utilisateur (30).
 [Schémas de l'architecture et du parcours des requêtes](docs/evidence/azure-architecture.html).
 
 Tests et lint depuis la racine (aucun serveur de modèle nécessaire) :
@@ -102,7 +112,7 @@ backend/eki/            package Python (architecture hexagonale)
 data/corpus/<scope>/    documents synthétiques par périmètre ; data/index/<version>/ snapshots FAISS + manifest
 evaluation/             configs A/B, gate.yaml, golden_set.csv (J7), run_eval.py (J7), reports/
 ingestion/              verify_day2.py, create_demo_pdf.py ; build_index.py (J3)
-frontend/               Vite + React + TypeScript : connexion, chat (documents/évaluation à venir)
+frontend/               Vite + React + TypeScript : connexion, chat avec citations
 infra/                  Terraform + Ansible (Azure OpenAI, Blob, Container Apps) — voir infra/README.md
 tests/                  pytest, LLM et embeddings simulés
 docs/                   ADR, backlog, architecture, proposition initiale (historique)

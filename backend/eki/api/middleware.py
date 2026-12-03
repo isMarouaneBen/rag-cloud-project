@@ -2,6 +2,7 @@
 
 import logging
 import re
+import time
 import uuid
 
 from fastapi import FastAPI, Request
@@ -20,6 +21,7 @@ def register_middleware(app: FastAPI, *, max_body_bytes: int) -> None:
         incoming = request.headers.get("x-trace-id", "")
         trace_id = incoming if _TRACE_ID.match(incoming) else uuid.uuid4().hex[:12]
         request.state.trace_id = trace_id
+        started = time.perf_counter()
 
         if request.method in _BODY_METHODS:
             length = request.headers.get("content-length")
@@ -34,7 +36,23 @@ def register_middleware(app: FastAPI, *, max_body_bytes: int) -> None:
             logger.exception(
                 "request failed", extra={"trace_id": trace_id, "path": request.url.path}
             )
+            _access_log(request, 500, started, trace_id)
             return error_response(request, 500, "internal_error", "Erreur interne.")
+        _access_log(request, response.status_code, started, trace_id)
         if isinstance(response, JSONResponse) or "x-trace-id" not in response.headers:
             response.headers["X-Trace-Id"] = trace_id
         return response
+
+
+def _access_log(request: Request, status: int, started: float, trace_id: str) -> None:
+    """One structured line per request: never the body, the query string or the question."""
+    logger.info(
+        "request",
+        extra={
+            "trace_id": trace_id,
+            "method": request.method,
+            "path": request.url.path,
+            "status": status,
+            "duration_ms": round((time.perf_counter() - started) * 1000, 1),
+        },
+    )

@@ -1,0 +1,12 @@
+# Porte qualité CI hors ligne (embedder simulé + TestModel, sans identifiants Azure).
+# Le filtrage ACL est réel hors ligne : c'est la règle bloquante principale.
+# Les métriques RAGAS et citation_accuracy n'ont de sens qu'en mode live : elles relèvent de
+# evaluation/gate.yaml (porte de release, exécutée sur les rapports Azure).
+maximums:
+  acl_leaks: 0              # aucune fuite de document hors périmètre du rôle
+
+latency:
+  p95_ms_max: 5000          # pipeline local sans réseau : une dérive signale une régression de code
+
+regression:                 # baseline : evaluation/baselines/offline-A.json
+  abstention_accuracy: 0.0  # l'abstention sur les cas hors corpus/interdits ne doit pas baisser

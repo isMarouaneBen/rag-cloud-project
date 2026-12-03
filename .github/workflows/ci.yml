@@ -20,8 +20,8 @@ jobs:
       - name: Unit tests (no model server needed)
         working-directory: backend
         run: pytest -q
-      - name: Lint ingestion scripts
-        run: ruff check ingestion
+      - name: Lint ingestion and evaluation scripts
+        run: ruff check ingestion evaluation
       - name: Reproducible index build + J3 ACL check (simulated embedder, no credentials)
         env:
           EKI_EMBEDDING_MODEL: fake:ci
@@ -44,3 +44,59 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npx tsc --noEmit
       - run: npm run build
+
+  eval-gate:
+    # Offline quality gate (§6.4): real ACL filtering over the golden set, simulated models.
+    # The live release gate (evaluation/gate.yaml, RAGAS) runs on Azure reports, not in CI.
+    needs: lint-test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install backend
+        run: pip install -e "backend[dev]"
+      - name: Offline evaluation on the golden set
+        run: python evaluation/run_eval.py --offline --skip-tests --tag ci
+      - name: Quality gate (blocks on ACL leak or abstention regression)
+        run: >-
+          eki gate evaluation/reports/metrics_ci.json
+          --gate-config evaluation/gate-offline.yaml
+          --baseline evaluation/baselines/offline-A.json
+      - name: Gate self-check (a deliberately degraded run must be blocked)
+        run: |
+          python - <<'PY'
+          import json
+          m = json.load(open("evaluation/reports/metrics_ci.json"))
+          m["acl_leaks"] = 1
+          json.dump(m, open("/tmp/degraded.json", "w"))
+          PY
+          if eki gate /tmp/degraded.json --gate-config evaluation/gate-offline.yaml \
+               --baseline evaluation/baselines/offline-A.json; then
+            echo "Gate did not block a degraded run" >&2; exit 1
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eval-ci-report
+          path: evaluation/reports/*_ci.*
+
+  docker:
+    # Builds the production image with a simulated snapshot to catch Dockerfile regressions.
+    # Deployments bake the real Azure snapshot (data/index/A) via Ansible instead.
+    needs: [lint-test, eval-gate, frontend]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install backend
+        run: pip install -e "backend[dev]"
+      - name: Build the index snapshot baked into the image
+        env:
+          EKI_EMBEDDING_MODEL: fake:ci
+        run: python ingestion/build_index.py --config evaluation/configs/A.yaml --out data/index/current --version ci
+      - name: Build the image (tagged with the commit SHA)
+        run: docker build -t eki-backend:${GITHUB_SHA::12} .

@@ -13,23 +13,32 @@ from eki.api.schemas import ErrorResponse
 
 
 class ApiError(Exception):
-    def __init__(self, status_code: int, error: str, detail: str) -> None:
+    def __init__(
+        self, status_code: int, error: str, detail: str, headers: dict[str, str] | None = None
+    ) -> None:
         super().__init__(detail)
         self.status_code = status_code
         self.error = error
         self.detail = detail
+        self.headers = headers or {}
 
 
 def trace_id_of(request: Request) -> str:
     return getattr(request.state, "trace_id", "-")
 
 
-def error_response(request: Request, status_code: int, error: str, detail: str) -> JSONResponse:
+def error_response(
+    request: Request,
+    status_code: int,
+    error: str,
+    detail: str,
+    headers: dict[str, str] | None = None,
+) -> JSONResponse:
     body = ErrorResponse(error=error, detail=detail, trace_id=trace_id_of(request))
     return JSONResponse(
         status_code=status_code,
         content=body.model_dump(),
-        headers={"X-Trace-Id": body.trace_id},
+        headers={**(headers or {}), "X-Trace-Id": body.trace_id},
     )
 
 
@@ -44,7 +53,7 @@ _HTTP_LABELS = {
 def register_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(ApiError)
     async def _api_error(request: Request, exc: ApiError) -> JSONResponse:
-        return error_response(request, exc.status_code, exc.error, exc.detail)
+        return error_response(request, exc.status_code, exc.error, exc.detail, exc.headers)
 
     @app.exception_handler(RequestValidationError)
     async def _validation(request: Request, exc: RequestValidationError) -> JSONResponse:
