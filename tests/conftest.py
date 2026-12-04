@@ -47,7 +47,7 @@ scope: public
 Les bureaux sont ouverts du lundi au vendredi de 8h30 à 17h30. Le siège se situe à Casablanca.
 """
 
-TEST_JWT_SECRET = "test-secret-0123456789abcdef0123456789abcdef"
+TEST_JWT_SECRET = "test-secret-0123456789abcdef0123456789abcdef"  # gitleaks:allow
 
 
 def front_matter(path: Path) -> dict:

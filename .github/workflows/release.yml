@@ -2,7 +2,8 @@ name: Release (live eval gate -> ACR)
 
 # RAGOps release on Azure: published index snapshot + live smoke evaluation + full quality gate
 # (evaluation/gate.yaml, RAGAS) -> image eki-backend:<sha> pushed to ACR only if the gate is green.
-# Deployment stays a human step: 40-deploy-backend.yml -e eki_backend_image=<pushed image>.
+# The image is scanned before the push and handed over by digest (immutable, unlike the tag).
+# Deployment stays a human step: 40-deploy-backend.yml -e eki_backend_image=<image@sha256:...>.
 #
 # Setup (once): terraform apply creates id-eki-ci + its GitHub OIDC credential. In GitHub, create
 # the environment `azure` (required reviewer recommended) with these variables (not secrets):
@@ -39,71 +40,100 @@ concurrency:
 jobs:
   release:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     environment: azure
     env:
       AZURE_OPENAI_ENDPOINT: ${{ vars.AZURE_OPENAI_ENDPOINT }}
       OPENAI_API_VERSION: "2024-10-21"
       AZURE_STORAGE_BLOB_ENDPOINT: ${{ vars.AZURE_STORAGE_BLOB_ENDPOINT }}
+      ACR_NAME: ${{ vars.ACR_NAME }}
       PYDANTIC_AI_NO_BANNER: "1"
+      # Dispatch inputs reach the shell as environment variables, never as interpolated code.
+      INDEX_VERSION: ${{ inputs.index_version }}
+      EVAL_CONFIG: ${{ inputs.config }}
+      PER_CATEGORY: ${{ inputs.per_category }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - name: Validate dispatch inputs
+        run: |
+          [[ "$INDEX_VERSION" =~ ^(latest|v[0-9]{8}-[0-9]{6})$ ]] || { echo "::error::invalid index_version"; exit 1; }
+          [[ "$EVAL_CONFIG" =~ ^(A|production)$ ]] || { echo "::error::invalid config"; exit 1; }
+          [[ "$PER_CATEGORY" =~ ^[0-9]+$ ]] || { echo "::error::per_category must be an integer"; exit 1; }
+          [[ "$ACR_NAME" =~ ^[a-zA-Z0-9]+$ ]] || { echo "::error::invalid ACR_NAME variable"; exit 1; }
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.13"
-      - name: Install backend + evaluation extras
-        run: pip install -e "backend[dev,eval]" langchain-openai
+      - name: Install backend + evaluation extras (locked, hash-checked)
+        run: |
+          pip install --require-hashes -r backend/requirements-ci.lock
+          pip install --no-deps -e backend
 
       - name: Check RAGAS integration before Azure model calls
         run: python -m pytest -c backend/pyproject.toml tests/test_ragas_eval.py -q
 
       - name: Azure login (OIDC, id-eki-ci)
-        uses: azure/login@v2
+        uses: azure/login@7184910d9eb2b1c5e48f7073824a90609bb9b6d6 # v2.3.1
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
 
       - name: Pull the published index snapshot
-        run: eki pull-index --version "${{ inputs.index_version }}" --out data/index/A
+        run: eki pull-index --version "$INDEX_VERSION" --out data/index/A
 
       - name: Live evaluation (Azure OpenAI + RAGAS judge)
         run: |
-          n="${{ inputs.per_category }}"
-          python evaluation/run_eval.py \
-            --config "evaluation/configs/${{ inputs.config }}.yaml" \
-            --providers evaluation/providers/azure.yaml \
-            --index data/index/A \
-            $([ "$n" != "0" ] && echo "--per-category $n") \
-            --tag release
+          sample=()
+          [ "$PER_CATEGORY" != "0" ] && sample=(--per-category "$PER_CATEGORY")
+          python evaluation/run_eval.py             --config "evaluation/configs/${EVAL_CONFIG}.yaml"             --providers evaluation/providers/azure.yaml             --index data/index/A             "${sample[@]}"             --tag release
 
       - name: Release quality gate (blocks the image on any violation)
         run: |
           baseline=evaluation/baselines/live-A.json
-          eki gate evaluation/reports/metrics_release.json --gate-config evaluation/gate.yaml \
-            $([ -f "$baseline" ] && echo "--baseline $baseline")
+          eki gate evaluation/reports/metrics_release.json --gate-config evaluation/gate.yaml             $([ -f "$baseline" ] && echo "--baseline $baseline")
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: release-eval-${{ github.sha }}
           path: evaluation/reports/*_release.*
 
-      - name: Build and push eki-backend:<sha> to ACR
+      - name: Build eki-backend:<sha>
+        run: |
+          image="${ACR_NAME}.azurecr.io/eki-backend:${GITHUB_SHA::12}"
+          echo "IMAGE=$image" >> "$GITHUB_ENV"
+          docker build --build-arg INDEX_DIR=data/index/A -t "$image" .
+
+      - name: Image vulnerability scan (blocks the push on fixable high/critical)
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          image: ${{ env.IMAGE }}
+          fail-build: true
+          severity-cutoff: high
+          only-fixed: true
+          output-format: table
+
+      - name: Push to ACR and record the digest
         id: image
         run: |
-          image="${{ vars.ACR_NAME }}.azurecr.io/eki-backend:${GITHUB_SHA::12}"
-          docker build --build-arg INDEX_DIR=data/index/A -t "$image" .
-          az acr login -n "${{ vars.ACR_NAME }}"
-          docker push "$image"
-          echo "image=$image" >> "$GITHUB_OUTPUT"
+          az acr login -n "$ACR_NAME"
+          docker push "$IMAGE"
+          digest_ref=$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE")
+          [[ "$digest_ref" == *@sha256:* ]] || { echo "::error::no digest after push"; exit 1; }
+          echo "ref=$digest_ref" >> "$GITHUB_OUTPUT"
 
       - name: Deployment instructions
+        env:
+          IMAGE_REF: ${{ steps.image.outputs.ref }}
         run: |
           {
-            echo "### Gate green, image pushed"
+            echo "### Gate green, image scanned and pushed"
+            echo "Tag: \`$IMAGE\` (convenience, mutable)"
+            echo "Digest: \`$IMAGE_REF\` (deploy this one)"
             echo '```'
             echo "cd infra/ansible && ../.venv/bin/ansible-playbook playbooks/40-deploy-backend.yml \\"
-            echo "  -e eki_vm_host=<vm> -e eki_config=${{ inputs.config }} \\"
-            echo "  -e eki_backend_image=${{ steps.image.outputs.image }}"
+            echo "  -e eki_vm_host=<vm> -e eki_config=$EVAL_CONFIG \\"
+            echo "  -e eki_backend_image=$IMAGE_REF"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
