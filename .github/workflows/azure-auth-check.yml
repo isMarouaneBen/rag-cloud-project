@@ -1,0 +1,50 @@
+name: Azure authentication check
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  authenticate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: azure
+    env:
+      AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      AZURE_OPENAI_ENDPOINT: ${{ vars.AZURE_OPENAI_ENDPOINT }}
+      AZURE_STORAGE_BLOB_ENDPOINT: ${{ vars.AZURE_STORAGE_BLOB_ENDPOINT }}
+      ACR_NAME: ${{ vars.ACR_NAME }}
+    steps:
+      - name: Check required environment variables
+        shell: bash
+        run: |
+          for name in AZURE_CLIENT_ID AZURE_TENANT_ID AZURE_SUBSCRIPTION_ID AZURE_OPENAI_ENDPOINT AZURE_STORAGE_BLOB_ENDPOINT ACR_NAME; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::Missing environment variable: $name"
+              exit 1
+            fi
+          done
+
+      # Use the same login action as the release workflow.
+      - name: Azure login with GitHub OIDC
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Verify Azure subscription
+        shell: bash
+        run: |
+          actual_subscription=$(az account show --query id --output tsv)
+          if [[ "$actual_subscription" != "$AZURE_SUBSCRIPTION_ID" ]]; then
+            echo "::error::Authenticated to an unexpected subscription"
+            exit 1
+          fi
+          az account show --query '{subscription:name,tenant:tenantId,identityType:user.type}' --output table
+          echo "GitHub OIDC authentication succeeded. Service permissions and model calls have not been tested." >> "$GITHUB_STEP_SUMMARY"
