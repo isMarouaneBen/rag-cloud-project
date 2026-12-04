@@ -136,6 +136,8 @@
         - .dockerignore
 
     - name: Copy the Azure index snapshot
+      # A prebuilt image (eki_backend_image) already bakes its snapshot in; nothing to copy.
+      when: eki_backend_image is not defined
       ansible.builtin.copy:
         src: "{{ playbook_dir }}/../../../{{ index_snapshot }}/"
         dest: "{{ app_dir }}/{{ index_snapshot }}/"
