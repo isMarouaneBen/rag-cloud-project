@@ -53,6 +53,9 @@ jobs:
       - name: Install backend + evaluation extras
         run: pip install -e "backend[dev,eval]" langchain-openai
 
+      - name: Check RAGAS integration before Azure model calls
+        run: python -m pytest -c backend/pyproject.toml tests/test_ragas_eval.py -q
+
       - name: Azure login (OIDC, id-eki-ci)
         uses: azure/login@v2
         with:

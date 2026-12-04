@@ -34,7 +34,14 @@ dependencies = [
 dev = ["pytest>=8,<9", "pytest-asyncio>=0.24,<2", "ruff>=0.6,<1"]
 # J7 evaluation only. The RAGAS judge needs a langchain provider wrapper at runtime
 # (langchain-ollama for local, langchain-openai for OpenAI/Azure); install the one you use.
-eval = ["ragas>=0.2,<0.3", "datasets>=3,<4", "pandas>=2,<3"]
+# RAGAS 0.2 imports the legacy VertexAI classes at import time, even for Azure.
+# Newer community releases remove those modules; keep this compatible pair together.
+eval = [
+  "ragas==0.2.15",
+  "langchain-community==0.3.31",
+  "datasets>=3,<4",
+  "pandas>=2,<3",
+]
 
 [project.scripts]
 eki = "eki.cli:app"

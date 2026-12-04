@@ -29,6 +29,17 @@ jobs:
           python ingestion/build_index.py --config evaluation/configs/A.yaml --out /tmp/eki-index-A --version ci
           python ingestion/verify_day3.py --offline
 
+  eval-integration:
+    # Import the real evaluation dependencies and test score extraction without Azure calls.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -e "backend[dev,eval]" langchain-openai
+      - run: python -m pytest -c backend/pyproject.toml tests/test_ragas_eval.py -q
+
   frontend:
     runs-on: ubuntu-latest
     defaults:
@@ -85,7 +96,7 @@ jobs:
   docker:
     # Builds the production image with a simulated snapshot to catch Dockerfile regressions.
     # Deployments bake the real Azure snapshot (data/index/A) via Ansible instead.
-    needs: [lint-test, eval-gate, frontend]
+    needs: [lint-test, eval-gate, eval-integration, frontend]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

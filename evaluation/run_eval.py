@@ -22,6 +22,7 @@ import argparse
 import asyncio
 import csv
 import json
+import math
 import os
 import re
 import subprocess
@@ -184,10 +185,16 @@ def run_ragas(rows: list[dict], settings) -> tuple[dict | None, str]:
             llm=judge_llm,
             embeddings=judge_emb,
         )
-        scored = dict(
-            result
-        )  # EvaluationResult is a Mapping of metric name -> mean score
-        out = {k: float(scored[k]) for k in RAGAS_KEYS if k in scored}
+        # RAGAS 0.2 returns per-sample score dictionaries, not a Mapping of means.
+        # Reject incomplete/non-finite scores instead of averaging away judge failures.
+        if len(result.scores) != len(samples):
+            raise ValueError("RAGAS did not return one score row per sample")
+        out = {}
+        for key in RAGAS_KEYS:
+            values = [float(row[key]) for row in result.scores]
+            if not all(math.isfinite(value) for value in values):
+                raise ValueError(f"RAGAS returned non-finite scores for {key}")
+            out[key] = sum(values) / len(values)
         return out, f"scored {len(samples)} sample(s)"
     except Exception as exc:  # noqa: BLE001 - degrade without aborting the deterministic report
         return None, f"skipped: {type(exc).__name__}: {exc}"
