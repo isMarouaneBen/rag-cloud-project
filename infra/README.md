@@ -111,7 +111,10 @@ Trois boucles, de la moins chère à la plus chère :
    Sans `eki_backend_image`, le playbook reconstruit l'image sur la VM depuis `data/index/A` (chemin historique).
 
 **Mise en place (une fois) :** `20-apply.yml` crée `id-eki-ci` (Blob Reader, OpenAI User, AcrPush) et
-son identifiant fédéré GitHub `repo:<owner>/<repo>:environment:azure` (`ci.tf`). Créer ensuite
+son identifiant fédéré GitHub `repo:<owner>@<owner_id>/<repo>@<repo_id>:environment:azure` (`ci.tf`).
+Les variables `github_owner_id` et `github_repository_id` doivent correspondre aux IDs numériques
+du sujet OIDC affiché par GitHub Actions ; Azure exige une correspondance exacte du sujet.
+Créer ensuite
 l'environnement GitHub `azure` (relecteur obligatoire conseillé) avec les variables listées en tête
 de `.github/workflows/release.yml` : uniquement des identifiants et URL, aucun secret.
 

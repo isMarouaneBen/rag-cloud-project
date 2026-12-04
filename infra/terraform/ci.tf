@@ -15,8 +15,21 @@ variable "github_environment" {
   default     = "azure"
 }
 
+variable "github_owner_id" {
+  description = "Numeric GitHub owner ID included in the repository's immutable OIDC subject."
+  type        = string
+  default     = "188563475"
+}
+
+variable "github_repository_id" {
+  description = "Numeric GitHub repository ID included in the immutable OIDC subject."
+  type        = string
+  default     = "1434627266"
+}
+
 locals {
-  enable_ci_identity = var.github_repository != null && var.github_repository != ""
+  enable_ci_identity     = var.github_repository != null && var.github_repository != ""
+  github_oidc_repository = local.enable_ci_identity ? "${split("/", var.github_repository)[0]}@${var.github_owner_id}/${split("/", var.github_repository)[1]}@${var.github_repository_id}" : ""
 }
 
 resource "azurerm_user_assigned_identity" "ci" {
@@ -34,7 +47,7 @@ resource "azurerm_federated_identity_credential" "github" {
   parent_id           = azurerm_user_assigned_identity.ci[0].id
   audience            = ["api://AzureADTokenExchange"]
   issuer              = "https://token.actions.githubusercontent.com"
-  subject             = "repo:${var.github_repository}:environment:${var.github_environment}"
+  subject             = "repo:${local.github_oidc_repository}:environment:${var.github_environment}"
 }
 
 # Least privilege: read snapshots, call the models for the evaluation, push images.
