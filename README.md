@@ -34,6 +34,9 @@ La CI (`.github/workflows/ci.yml`) enchaîne lint + tests, l'évaluation hors li
 de l'image Docker taguée par le SHA du commit. La porte de release complète (RAGAS,
 `evaluation/gate.yaml`) s'applique aux rapports Azure. L'image embarque un snapshot : le
 construire avant `docker build` (`--out data/index/current`, ou `--build-arg INDEX_DIR=data/index/A`).
+La release Azure (`.github/workflows/release.yml`, déclenchement manuel) rejoue une évaluation
+live avec la porte complète et pousse l'image dans l'ACR seulement si elle est verte ; le cycle
+complet est décrit dans [`infra/README.md`](infra/README.md#cicd-et-ragops).
 
 Les modèles ne sont pas nommés dans A/B mais dans un profil `evaluation/providers/*.yaml`
 (ADR-004). En production, rien à faire : les configurations pointent sur `azure.yaml` et

@@ -27,7 +27,9 @@ reranker IDs. Production readiness still requires live evaluation, API auth and 
 ADR-005 records that the live demo runs on a VM (`infra/ansible/playbooks/40-deploy-backend.yml`,
 image tagged with the git SHA) rather than Container Apps, which stays optional in Terraform.
 CI gates on `evaluation/gate-offline.yaml` (ACL leaks, abstention regression vs
-`evaluation/baselines/offline-A.json`); `evaluation/gate.yaml` is the live RAGAS release gate.
+`evaluation/baselines/offline-A.json`); `evaluation/gate.yaml` is the live RAGAS release gate run by
+`.github/workflows/release.yml` (OIDC identity `id-eki-ci` from `infra/terraform/ci.tf`), which pushes
+`eki-backend:<sha>` to ACR only when green; deploying it stays a manual Ansible step.
 
 ## Commands
 
@@ -44,6 +46,8 @@ eki search "question" --role it --config evaluation/configs/A.yaml   # retrieval
 eki ask "question" --role rh --config evaluation/configs/A.yaml --json
 eki serve --config evaluation/configs/local.yaml --providers evaluation/providers/local.yaml --index data/index/local-A  # API + frontend/dist on :8000; needs EKI_ENV=dev + EKI_JWT_SECRET
 eki gate metrics.json --baseline baseline.json            # exit 1 on violation
+eki pull-index --version latest --out data/index/A       # fetch a published snapshot from Blob (verified, atomic)
+python evaluation/run_eval.py --offline --skip-tests --per-category 2 --tag smoke   # golden-set smoke run
 cd frontend && npm ci && npm run build                    # Vite + React + TS; `npm run dev` proxies to :8000
 ```
 

@@ -172,3 +172,67 @@ def test_publish_to_blob_reports_azure_errors_cleanly(tmp_path: Path, capsys):
     err = capsys.readouterr().err
     assert "ClientAuthenticationError" in err
     assert "no token" not in err
+
+
+class SnapshotStore:
+    """In-memory index container: {blob name: bytes}."""
+
+    def __init__(self, blobs: dict[str, bytes]) -> None:
+        self.blobs = blobs
+
+    def list_blobs(self, prefix: str = "") -> list[str]:
+        return sorted(n for n in self.blobs if n.startswith(prefix))
+
+    def download_blob(self, name: str) -> bytes:
+        return self.blobs[name]
+
+
+def _published(built_index, tmp_path: Path, version: str) -> dict[str, bytes]:
+    index, _ = built_index
+    snap = tmp_path / f"build-{version}"
+    index.save(snap)
+    return {
+        f"{version}/{f.name}": f.read_bytes() for f in snap.iterdir() if f.is_file()
+    }
+
+
+def test_pull_index_latest_skips_unfinished_and_custom_versions(
+    built_index, tmp_path: Path
+):
+    from eki.adapters.index.faiss_index import FaissIndex
+    from eki.cli import _pull_index
+
+    blobs = {
+        **_published(built_index, tmp_path, "v20261201-100000"),
+        **_published(built_index, tmp_path, "ci"),  # not a timestamped release
+        "v20261203-090000/public.faiss": b"half-published, no manifest yet",
+    }
+    out = tmp_path / "index" / "A"
+    assert _pull_index(SnapshotStore(blobs), "latest", out) == "v20261201-100000"
+    assert FaissIndex.load(out).index_version == "vtest"
+    assert not out.with_name("A.partial").exists()
+
+
+def test_pull_index_refuses_corrupt_snapshot_and_keeps_previous(
+    built_index, tmp_path: Path
+):
+    import typer
+    from eki.cli import _pull_index
+
+    blobs = _published(built_index, tmp_path, "v20261201-100000")
+    blobs["v20261201-100000/public.faiss"] = b"corrupt"
+    out = tmp_path / "A"
+    out.mkdir()
+    (out / "previous.txt").write_text("keep me", encoding="utf-8")
+    with pytest.raises(typer.Exit) as exc:
+        _pull_index(SnapshotStore(blobs), "v20261201-100000", out)
+    assert exc.value.exit_code == 1
+    assert (out / "previous.txt").read_text(encoding="utf-8") == "keep me"
+
+
+def test_pull_index_unknown_version_fails(tmp_path: Path):
+    import typer
+    from eki.cli import _pull_index
+
+    with pytest.raises(typer.Exit):
+        _pull_index(SnapshotStore({}), "v20990101-000000", tmp_path / "A")

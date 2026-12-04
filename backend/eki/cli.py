@@ -158,6 +158,79 @@ def _publish_to_blob(
     typer.echo(f"blob: {len(sources)} sources, {len(files) + 1} snapshot files ({index_version})")
 
 
+@app.command("pull-index")
+def pull_index(
+    version: str = typer.Option(
+        "latest", "--version", help="Snapshot version in the index container, or 'latest'"
+    ),
+    out: Path = typer.Option(Path("data/index/A"), "--out", help="Local snapshot directory"),
+) -> None:
+    """Download a published snapshot from Azure Blob (Entra ID) and verify it loads."""
+    from eki.adapters.storage.azure_blob import AzureBlobSettings, build_azure_blob_storage
+
+    try:
+        store = build_azure_blob_storage(container=AzureBlobSettings().index_container)
+    except ValueError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(2) from exc
+    resolved = _pull_index(store, version, out)
+    typer.echo(f"index {resolved} -> {out}")
+
+
+def _pull_index(store, version: str, out: Path) -> str:
+    """Fetch <version>/* into a staging dir, check it loads, then swap it in place of `out`.
+
+    'latest' is the most recent timestamped version (vYYYYMMDD-HHMMSS) that has a manifest, so a
+    half-published snapshot (manifest uploaded last) is never picked.
+    """
+    import re
+    import shutil
+
+    from azure.core.exceptions import AzureError
+
+    from eki.adapters.index.faiss_index import FaissIndex
+
+    try:
+        names = store.list_blobs()
+        if version == "latest":
+            stamped = sorted(
+                n.split("/", 1)[0]
+                for n in names
+                if n.endswith("/manifest.json") and re.fullmatch(r"v\d{8}-\d{6}", n.split("/")[0])
+            )
+            if not stamped:
+                typer.echo("no published snapshot with a manifest in the index container", err=True)
+                raise typer.Exit(1)
+            version = stamped[-1]
+        files = [
+            n for n in names if n.startswith(f"{version}/") and "/" not in n[len(version) + 1 :]
+        ]
+        if f"{version}/manifest.json" not in files:
+            typer.echo(f"snapshot {version} not found or incomplete (no manifest.json)", err=True)
+            raise typer.Exit(1)
+        staging = out.with_name(out.name + ".partial")
+        shutil.rmtree(staging, ignore_errors=True)
+        staging.mkdir(parents=True)
+        for name in files:
+            (staging / name.split("/", 1)[1]).write_bytes(store.download_blob(name))
+    except AzureError as exc:
+        typer.echo(
+            f"blob download failed ({type(exc).__name__}): check AZURE_STORAGE_BLOB_ENDPOINT and "
+            "the Storage Blob Data Reader role of the signed-in identity.",
+            err=True,
+        )
+        raise typer.Exit(1) from exc
+    try:
+        FaissIndex.load(staging)  # vectors == chunks, manifest coherent
+    except Exception as exc:  # noqa: BLE001 - refuse a corrupt snapshot, keep the previous one
+        shutil.rmtree(staging, ignore_errors=True)
+        typer.echo(f"snapshot {version} is not loadable: {type(exc).__name__}", err=True)
+        raise typer.Exit(1) from exc
+    shutil.rmtree(out, ignore_errors=True)
+    staging.rename(out)
+    return version
+
+
 @app.command()
 def search(
     question: str,

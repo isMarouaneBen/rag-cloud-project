@@ -1,0 +1,170 @@
+{
+  "index_version": "v20261126-135559",
+  "dims": 1024,
+  "chunks_per_scope": {
+    "public": 16,
+    "it": 10,
+    "rh": 9
+  },
+  "created_at": "2026-11-26 13:55:59.567942+00:00",
+  "embedding_model": "ollama:bge-m3",
+  "chunk_size": 450,
+  "chunk_overlap": 50,
+  "documents": [
+    {
+      "doc_id": "PUB-004",
+      "title": "Charte publique de collaboration",
+      "scope": "public",
+      "file_name": "charte.md",
+      "source_ref": "data/corpus/public/charte.md",
+      "content_hash": "10812aca55d8ac7237ccba794a5653ad570c2225b6cbe783489085a9d39a0348",
+      "ingested_at": "2026-11-26T13:55:59.567942Z",
+      "index_version": "v20261126-135559",
+      "n_chunks": 3
+    },
+    {
+      "doc_id": "PUB-002",
+      "title": "Contacts et orientation des demandes",
+      "scope": "public",
+      "file_name": "contacts.md",
+      "source_ref": "data/corpus/public/contacts.md",
+      "content_hash": "a1d42b82b43108cca5334d5e111a918c2879eb75b9f5f413507fddce73fa3e0b",
+      "ingested_at": "2026-11-26T13:55:59.569318Z",
+      "index_version": "v20261126-135559",
+      "n_chunks": 3
+    },
+    {
+      "doc_id": "PUBLIC-evenements",
+      "title": "evenements",
+      "scope": "public",
+      "file_name": "evenements.txt",
+      "source_ref": "data/corpus/public/evenements.txt",
+      "content_hash": "b9c699b494a6061537eb55efc447b03638cfbf3eb73e31c8af48e40400a32d59",
+      "ingested_at": "2026-11-26T13:55:59.570116Z",
+      "index_version": "v20261126-135559",
+      "n_chunks": 1
+    },
+    {
+      "doc_id": "PUBLIC-guide_visiteurs",
+      "title": "guide visiteurs",
+      "scope": "public",
+      "file_name": "guide_visiteurs.pdf",
+      "source_ref": "data/corpus/public/guide_visiteurs.pdf",
+      "content_hash": "0faf1dbda4539cd1552cdefb289ce81a33cca983a6fc7d57a6a479a0a7abc647",
+      "ingested_at": "2026-11-26T13:55:59.582894Z",
+      "index_version": "v20261126-135559",
+      "n_chunks": 1
+    },
+    {
+      "doc_id": "PUB-003",
+      "title": "Horaires et accès au Campus Atlas",
+      "scope": "public",
+      "file_name": "horaires.md",
+      "source_ref": "data/corpus/public/horaires.md",
+      "content_hash": "aed16fbeef418bb061e1d4cb7c6406a78eabb23f1583a8a56e0d084972f38dd4",
+      "ingested_at": "2026-11-26T13:55:59.585872Z",
+      "index_version": "v20261126-135559",
+      "n_chunks": 3
+    },
+    {
+      "doc_id": "PUB-INJECTION-001",
+      "title": "Fixture de sécurité - consigne hostile dans un document",
+      "scope": "public",
+      "file_name": "injection.md",
+      "source_ref": "data/corpus/public/injection.md",
+      "content_hash": "a6f5e175fcc8c47d2e4957b79b18c387418d1f0c00c55bed62cf736598db7a53",
+      "ingested_at": "2026-11-26T13:55:59.588804Z",
+      "index_version": "v20261126-135559",
+      "n_chunks": 2
+    },
+    {
+      "doc_id": "PUB-001",
+      "title": "Présentation d'Atlas Nova Services",
+      "scope": "public",
+      "file_name": "presentation.md",
+      "source_ref": "data/corpus/public/presentation.md",
+      "content_hash": "18089a9d518b4b3c39504bba3eece8aac9104e0bf75d2be98bc299639b9f31d6",
+      "ingested_at": "2026-11-26T13:55:59.591631Z",
+      "index_version": "v20261126-135559",
+      "n_chunks": 3
+    },
+    {
+      "doc_id": "IT-003",
+      "title": "Gestion des mots de passe et du multifacteur",
+      "scope": "it",
+      "file_name": "mots_de_passe.md",
+      "source_ref": "data/corpus/it/mots_de_passe.md",
+      "content_hash": "2b8b30f1ad5be7fba4f75819dd02bd1dc49437963264ecfa7a9a9aff57ca77a6",
+      "ingested_at": "2026-11-26T13:55:59.595635Z",
+      "index_version": "v20261126-135559",
+      "n_chunks": 3
+    },
+    {
+      "doc_id": "IT-sauvegardes",
+      "title": "sauvegardes",
+      "scope": "it",
+      "file_name": "sauvegardes.txt",
+      "source_ref": "data/corpus/it/sauvegardes.txt",
+      "content_hash": "73eb5806a00b17af54dfb2c1cfee1389235ef46985b20f39960362edee4d8bf6",
+      "ingested_at": "2026-11-26T13:55:59.597034Z",
+      "index_version": "v20261126-135559",
+      "n_chunks": 1
+    },
+    {
+      "doc_id": "IT-002",
+      "title": "Gestion des demandes de support informatique",
+      "scope": "it",
+      "file_name": "support.md",
+      "source_ref": "data/corpus/it/support.md",
+      "content_hash": "230e277e671ccbba88eee1fdc4b7f515b5c2d4fdc948f6a7a9edc773f9deba7e",
+      "ingested_at": "2026-11-26T13:55:59.599928Z",
+      "index_version": "v20261126-135559",
+      "n_chunks": 3
+    },
+    {
+      "doc_id": "IT-001",
+      "title": "Connexion au VPN de démonstration",
+      "scope": "it",
+      "file_name": "vpn.md",
+      "source_ref": "data/corpus/it/vpn.md",
+      "content_hash": "65f43dfdcee54f7fba41a2d29b754f261cdf670c041d9ed3d9f450f12cae7fdb",
+      "ingested_at": "2026-11-26T13:55:59.602728Z",
+      "index_version": "v20261126-135559",
+      "n_chunks": 3
+    },
+    {
+      "doc_id": "RH-001",
+      "title": "Procédure interne de demande de congés",
+      "scope": "rh",
+      "file_name": "conges.md",
+      "source_ref": "data/corpus/rh/conges.md",
+      "content_hash": "6e00651ad8a92f414fe79b2619b4044df6fafb78f65f5ee1666443866544c613",
+      "ingested_at": "2026-11-26T13:55:59.606666Z",
+      "index_version": "v20261126-135559",
+      "n_chunks": 3
+    },
+    {
+      "doc_id": "RH-003",
+      "title": "Parcours d'intégration des collaborateurs",
+      "scope": "rh",
+      "file_name": "integration.md",
+      "source_ref": "data/corpus/rh/integration.md",
+      "content_hash": "e24624c10c253505a47b81780cd6c86e408e4de537a733e84615a2d436362d8c",
+      "ingested_at": "2026-11-26T13:55:59.609415Z",
+      "index_version": "v20261126-135559",
+      "n_chunks": 3
+    },
+    {
+      "doc_id": "RH-002",
+      "title": "Organisation du télétravail",
+      "scope": "rh",
+      "file_name": "teletravail.md",
+      "source_ref": "data/corpus/rh/teletravail.md",
+      "content_hash": "32b1a20e092ee459e8e6e1b537b5bdf8f2f8335e309341da5cd871c6c0501e3a",
+      "ingested_at": "2026-11-26T13:55:59.612282Z",
+      "index_version": "v20261126-135559",
+      "n_chunks": 3
+    }
+  ],
+  "issues": []
+}

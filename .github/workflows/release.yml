@@ -1,0 +1,106 @@
+name: Release (live eval gate -> ACR)
+
+# RAGOps release on Azure: published index snapshot + live smoke evaluation + full quality gate
+# (evaluation/gate.yaml, RAGAS) -> image eki-backend:<sha> pushed to ACR only if the gate is green.
+# Deployment stays a human step: 40-deploy-backend.yml -e eki_backend_image=<pushed image>.
+#
+# Setup (once): terraform apply creates id-eki-ci + its GitHub OIDC credential. In GitHub, create
+# the environment `azure` (required reviewer recommended) with these variables (not secrets):
+#   AZURE_CLIENT_ID        terraform output -raw ci_identity_client_id
+#   AZURE_TENANT_ID        terraform output -raw tenant_id
+#   AZURE_SUBSCRIPTION_ID  terraform output -raw subscription_id
+#   AZURE_OPENAI_ENDPOINT  terraform output -raw openai_endpoint
+#   AZURE_STORAGE_BLOB_ENDPOINT  terraform output -raw storage_blob_endpoint
+#   ACR_NAME               terraform output -raw acr_name
+
+on:
+  workflow_dispatch:
+    inputs:
+      index_version:
+        description: "Index snapshot in Blob (vYYYYMMDD-HHMMSS) or latest"
+        default: latest
+      config:
+        description: "Config served by the release (both reuse index A; B needs its own index)"
+        type: choice
+        options: [A, production]
+        default: A
+      per_category:
+        description: "Golden-set questions per category (cost control; 0 = all 30)"
+        default: "3"
+
+permissions:
+  contents: read
+  id-token: write # OIDC token for azure/login, no stored credential
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    environment: azure
+    env:
+      AZURE_OPENAI_ENDPOINT: ${{ vars.AZURE_OPENAI_ENDPOINT }}
+      OPENAI_API_VERSION: "2024-10-21"
+      AZURE_STORAGE_BLOB_ENDPOINT: ${{ vars.AZURE_STORAGE_BLOB_ENDPOINT }}
+      PYDANTIC_AI_NO_BANNER: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install backend + evaluation extras
+        run: pip install -e "backend[dev,eval]" langchain-openai
+
+      - name: Azure login (OIDC, id-eki-ci)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Pull the published index snapshot
+        run: eki pull-index --version "${{ inputs.index_version }}" --out data/index/A
+
+      - name: Live smoke evaluation (Azure OpenAI + RAGAS judge)
+        run: |
+          n="${{ inputs.per_category }}"
+          python evaluation/run_eval.py \
+            --config "evaluation/configs/${{ inputs.config }}.yaml" \
+            --providers evaluation/providers/azure.yaml \
+            --index data/index/A \
+            $([ "$n" != "0" ] && echo "--per-category $n") \
+            --tag release
+
+      - name: Release quality gate (blocks the image on any violation)
+        run: |
+          baseline=evaluation/baselines/live-A.json
+          eki gate evaluation/reports/metrics_release.json --gate-config evaluation/gate.yaml \
+            $([ -f "$baseline" ] && echo "--baseline $baseline")
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: release-eval-${{ github.sha }}
+          path: evaluation/reports/*_release.*
+
+      - name: Build and push eki-backend:<sha> to ACR
+        id: image
+        run: |
+          image="${{ vars.ACR_NAME }}.azurecr.io/eki-backend:${GITHUB_SHA::12}"
+          docker build --build-arg INDEX_DIR=data/index/A -t "$image" .
+          az acr login -n "${{ vars.ACR_NAME }}"
+          docker push "$image"
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+
+      - name: Deployment instructions
+        run: |
+          {
+            echo "### Gate green, image pushed"
+            echo '```'
+            echo "cd infra/ansible && ../.venv/bin/ansible-playbook playbooks/40-deploy-backend.yml \\"
+            echo "  -e eki_vm_host=<vm> -e eki_config=${{ inputs.config }} \\"
+            echo "  -e eki_backend_image=${{ steps.image.outputs.image }}"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

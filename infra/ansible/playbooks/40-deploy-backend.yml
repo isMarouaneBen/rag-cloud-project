@@ -61,6 +61,8 @@
         ansible_python_interpreter: auto_silent
         eki_openai_endpoint: "{{ out.openai_endpoint.value }}"
         eki_api_client_id: "{{ out.api_identity_client_id.value }}"
+        eki_acr_name: "{{ out.acr_name.value }}"
+        eki_acr_server: "{{ out.acr_login_server.value }}"
         eki_release: "{{ git_sha.stdout | trim }}{{ '-dirty' if (git_dirty.stdout | trim) else '' }}"
 
 - name: Configure and run the backend and frontend
@@ -83,10 +85,13 @@
     - name: Fail before touching the VM when an artifact is missing
       ansible.builtin.assert:
         that:
-          - local_artifacts.results | selectattr('stat.exists', 'equalto', true) | list | length == 2
+          - local_artifacts.results[0].stat.exists
+          # A prebuilt image (eki_backend_image) already carries its index snapshot.
+          - eki_backend_image is defined or local_artifacts.results[1].stat.exists
         fail_msg: >-
           Missing build input. Make sure frontend/ is checked out and
-          {{ index_snapshot }}/manifest.json exists (Azure embeddings index).
+          {{ index_snapshot }}/manifest.json exists (Azure embeddings index), or pass
+          -e eki_backend_image=<acr>.azurecr.io/eki-backend:<sha> from release.yml.
 
     - name: Ensure Docker is installed
       ansible.builtin.apt:
@@ -227,7 +232,7 @@
         mode: "0640"
         content: |
           EKI_ENV=prod
-          EKI_CONFIG=evaluation/configs/A.yaml
+          EKI_CONFIG=evaluation/configs/{{ eki_config | default('A') }}.yaml
           EKI_PROVIDERS=evaluation/providers/azure.yaml
           EKI_INDEX_DIR=/app/data/index/current
           EKI_LLM_MODEL=azure:chat
@@ -239,6 +244,35 @@
           AZURE_CLIENT_ID={{ eki_api_client_id }}
           OMP_NUM_THREADS=1
           OPENBLAS_NUM_THREADS=1
+
+    # Release path: deploy the exact image that release.yml gated and pushed, e.g.
+    #   -e eki_backend_image=<acr>.azurecr.io/eki-backend:<sha>
+    # The ACR token is short-lived (3 h), issued to the operator's az session, never stored.
+    - name: Get a short-lived ACR token from the operator session
+      ansible.builtin.command:
+        cmd: az acr login -n {{ eki_acr_name }} --expose-token --query accessToken -o tsv
+      delegate_to: localhost
+      become: false
+      register: acr_token
+      changed_when: false
+      no_log: true
+      when: eki_backend_image is defined and eki_acr_server in eki_backend_image
+
+    - name: Pull the gated image from ACR
+      ansible.builtin.shell:
+        cmd: >-
+          set -o pipefail;
+          printf '%s' "$ACR_TOKEN" | docker login {{ eki_acr_server }}
+          -u 00000000-0000-0000-0000-000000000000 --password-stdin
+          && docker pull {{ eki_backend_image | quote }};
+          rc=$?; docker logout {{ eki_acr_server }} >/dev/null; exit $rc
+        executable: /bin/bash
+      environment:
+        ACR_TOKEN: "{{ acr_token.stdout }}"
+      register: acr_pull
+      changed_when: "'Downloaded newer image' in acr_pull.stdout"
+      no_log: true
+      when: eki_backend_image is defined and eki_acr_server in eki_backend_image
 
     - name: Build the backend image (Azure index snapshot)
       ansible.builtin.command:

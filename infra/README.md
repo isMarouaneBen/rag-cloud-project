@@ -89,6 +89,37 @@ cd infra/terraform
 terraform output
 ```
 
+## CI/CD et RAGOps
+
+Trois boucles, de la moins chère à la plus chère :
+
+| Boucle | Déclencheur | Ce qui est vérifié | Azure |
+|---|---|---|---|
+| `ci.yml` | chaque push / PR | lint, tests, évaluation hors ligne + `gate-offline.yaml` (fuites ACL, abstention), build Docker | non |
+| `release.yml` | manuel (`workflow_dispatch`, environnement `azure`) | index publié, évaluation live (smoke, RAGAS), `gate.yaml` complet, push `eki-backend:<sha>` dans l'ACR | oui (OIDC, `id-eki-ci`) |
+| `40-deploy-backend.yml` | opérateur | déploie l'image validée, retour arrière automatique | oui (`az login`) |
+
+**Cycle d'une version de la base de connaissances :**
+
+1. Corpus modifié → `eki ingest --config evaluation/configs/A.yaml --out data/index/A --storage azure`
+   (embeddings Azure ; publie le corpus et le snapshot `index/<vYYYYMMDD-HHMMSS>/`, manifest en dernier).
+2. GitHub → Actions → *Release* → `index_version=latest`, `config=A` ou `production`. Le job
+   récupère le snapshot (`eki pull-index`), évalue 3 questions par catégorie (≈ 9 questions,
+   quelques centimes), applique `evaluation/gate.yaml` et ne pousse l'image que si la porte est verte.
+3. Déploiement de l'image validée (commande affichée dans le résumé du job) :
+   `ansible-playbook playbooks/40-deploy-backend.yml -e eki_vm_host=<vm> -e eki_config=A -e eki_backend_image=<acr>.azurecr.io/eki-backend:<sha>`.
+   Sans `eki_backend_image`, le playbook reconstruit l'image sur la VM depuis `data/index/A` (chemin historique).
+
+**Mise en place (une fois) :** `20-apply.yml` crée `id-eki-ci` (Blob Reader, OpenAI User, AcrPush) et
+son identifiant fédéré GitHub `repo:<owner>/<repo>:environment:azure` (`ci.tf`). Créer ensuite
+l'environnement GitHub `azure` (relecteur obligatoire conseillé) avec les variables listées en tête
+de `.github/workflows/release.yml` : uniquement des identifiants et URL, aucun secret.
+
+**Baseline live :** après la première évaluation complète de A
+(`python evaluation/run_eval.py --providers evaluation/providers/azure.yaml --index data/index/A --tag A`),
+copier `evaluation/reports/metrics_A.json` vers `evaluation/baselines/live-A.json` et le committer :
+`release.yml` l'utilise alors pour bloquer toute régression de faithfulness (> 0,05).
+
 ## État Terraform
 
 L'état est **local** (`infra/terraform/terraform.tfstate`, ignoré par Git) pour ce déploiement

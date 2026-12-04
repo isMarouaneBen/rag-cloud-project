@@ -125,7 +125,7 @@ OK, acl_leaks 0). Chiffres réels A/B à produire sur Ollama puis Azure. Méthod
 
 ## J10 — Workflow CI/CD, quality gate, versioning — **gel des fonctionnalités**
 
-- [~] `eval.yml` : 5–10 évaluations smoke + `eki gate` ; release refusée si gate rouge — job `eval-gate` de `ci.yml` : golden set hors ligne + `evaluation/gate-offline.yaml` (fuites ACL, latence, régression d'abstention vs `evaluation/baselines/offline-A.json`) ; le job `docker` en dépend. Reste la porte live `evaluation/gate.yaml` (RAGAS) sur les rapports Azure
+- [x] `eval.yml` : 5–10 évaluations smoke + `eki gate` ; release refusée si gate rouge — `release.yml` : snapshot Blob (`eki pull-index`), évaluation live `--per-category 3`, `evaluation/gate.yaml`, image poussée dans l'ACR seulement si la porte est verte (OIDC `id-eki-ci`, `infra/terraform/ci.tf`). Hors ligne à chaque push : job `eval-gate` de `ci.yml` : golden set hors ligne + `evaluation/gate-offline.yaml` (fuites ACL, latence, régression d'abstention vs `evaluation/baselines/offline-A.json`) ; le job `docker` en dépend. Premier run live à lancer après `terraform apply` et création de l'environnement GitHub `azure`
 - [x] Cas de dégradation volontaire bloqué par le gate — étape « Gate self-check » de `eval-gate` (métriques avec `acl_leaks=1` → `eki gate` doit sortir en 1)
 - [x] Tags d'image immuables — `eki-backend:<sha git 12>` (suffixe `-dirty` si l'arbre local est modifié) dans `40-deploy-backend.yml` et dans le job CI `docker`
 

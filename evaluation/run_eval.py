@@ -51,6 +51,19 @@ def load_golden_set(path: Path) -> list[dict]:
     return rows
 
 
+def sample_per_category(rows: list[dict], n: int | None) -> list[dict]:
+    """First n questions of each category (smoke run): ACL and abstention cases stay covered."""
+    if not n:
+        return rows
+    kept: dict[str, int] = {}
+    out = []
+    for r in rows:
+        if kept.get(r["category"], 0) < n:
+            kept[r["category"]] = kept.get(r["category"], 0) + 1
+            out.append(r)
+    return out
+
+
 def doc_scope_map(index) -> dict[str, str]:
     """Authoritative {doc_id: scope} read from the snapshot, used to grade ACL leakage."""
     return {c.doc_id: c.scope.value for c in index.chunks(set(Scope))}
@@ -250,9 +263,15 @@ def main() -> None:
     parser.add_argument(
         "--skip-tests", action="store_true", help="omit unit_test_failures from metrics"
     )
+    parser.add_argument(
+        "--per-category",
+        type=int,
+        default=None,
+        help="smoke run: first N questions of each category (limits Azure cost)",
+    )
     args = parser.parse_args()
 
-    golden = load_golden_set(GOLDEN_SET)
+    golden = sample_per_category(load_golden_set(GOLDEN_SET), args.per_category)
 
     if args.offline:
         with tempfile.TemporaryDirectory(prefix="eki-eval-") as scratch:
