@@ -56,3 +56,24 @@ def test_nested_retrieval_environment_overrides_yaml(tmp_path, monkeypatch):
     settings = settings_from_yaml(config)
     assert settings.retrieval.mode == "hybrid"
     assert settings.retrieval.max_rewrites == 1 and settings.retrieval.rewrite is False
+
+
+def test_azure_profile_prices_the_chat_deployment():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    s = settings_from_yaml(
+        root / "evaluation/configs/A.yaml",
+        providers=root / "evaluation/providers/azure.yaml",
+    )
+    assert s.pricing["azure:chat"].input > 0
+    assert s.pricing["azure:chat"].output > 0
+
+
+@pytest.mark.parametrize(
+    "price",
+    [{"input": -1, "output": 1}, {"input": 1}, {"input": 1, "output": 1, "x": 0}],
+)
+def test_invalid_price_is_rejected(price):
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, pricing={"azure:chat": price})

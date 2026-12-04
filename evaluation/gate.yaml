@@ -3,6 +3,9 @@ thresholds:                 # minimum values (mean over the sourceable questions
   faithfulness: 0.70
   answer_relevancy: 0.60
   citation_accuracy: 0.90   # valid citations on sourceable cases (deterministic check)
+  answer_rate: 0.80         # share of sourceable questions answered: citation_accuracy ignores
+                            # abstentions, so without this a system that refuses everything passes
+  ragas_samples: 10         # answers scored by the judge: below this, RAGAS means are noise
 
 maximums:                   # values that must not be exceeded
   acl_leaks: 0              # 0 leak on the forbidden-access cases

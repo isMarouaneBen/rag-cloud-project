@@ -25,8 +25,8 @@ on:
         options: [A, production]
         default: A
       per_category:
-        description: "Golden-set questions per category (cost control; 0 = all 30)"
-        default: "3"
+        description: "Golden-set questions per category (0 = all 30; the gate needs >= 10 RAGAS samples)"
+        default: "0"
 
 permissions:
   contents: read
@@ -66,7 +66,7 @@ jobs:
       - name: Pull the published index snapshot
         run: eki pull-index --version "${{ inputs.index_version }}" --out data/index/A
 
-      - name: Live smoke evaluation (Azure OpenAI + RAGAS judge)
+      - name: Live evaluation (Azure OpenAI + RAGAS judge)
         run: |
           n="${{ inputs.per_category }}"
           python evaluation/run_eval.py \

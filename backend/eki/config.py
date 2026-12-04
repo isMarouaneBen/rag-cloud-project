@@ -8,10 +8,19 @@ from pathlib import Path
 from typing import Any, Literal, Self
 
 import yaml
-from pydantic import Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from eki.domain.models import RetrievalOptions
+
+
+class ModelPrice(BaseModel):
+    """List price of one model, in USD per million tokens (evaluation cost estimate only)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    input: float = Field(ge=0, allow_inf_nan=False)
+    output: float = Field(ge=0, allow_inf_nan=False)
 
 
 class Settings(BaseSettings):
@@ -28,6 +37,9 @@ class Settings(BaseSettings):
     llm_model: str = "ollama:qwen2.5:7b-instruct"
     rewrite_model: str | None = None  # None inherits llm_model.
     rerank_model: str | None = None
+    # RAGAS judge for evaluation runs. None reuses llm_model, so the model grades its own answers
+    # (self-preference bias): the report then flags judge_is_generator.
+    judge_model: str | None = None
     ollama_base_url: str = "http://localhost:11434"
     # OpenAI-compatible endpoint for "openai:" specs: OpenAI itself when None, otherwise vLLM,
     # LM Studio, LiteLLM... Credentials stay in OPENAI_API_KEY.
@@ -35,6 +47,10 @@ class Settings(BaseSettings):
     llm_timeout_s: float = Field(default=30.0, gt=0, allow_inf_nan=False)
     llm_temperature: float = 0.0
     llm_max_retries: int = Field(default=1, ge=0)
+
+    # Evaluation cost estimate: {"<provider>:<model>": {input, output}} in USD per million tokens.
+    # Local and simulated providers are free; a billed model without a price leaves cost_usd unset.
+    pricing: dict[str, ModelPrice] = Field(default_factory=dict)
 
     # Explicit providers: local Ollama, direct OpenAI, Azure OpenAI, or offline test fake.
     embedding_model: str = "ollama:bge-m3"

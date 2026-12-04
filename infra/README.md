@@ -104,8 +104,10 @@ Trois boucles, de la moins chère à la plus chère :
 1. Corpus modifié → `eki ingest --config evaluation/configs/A.yaml --out data/index/A --storage azure`
    (embeddings Azure ; publie le corpus et le snapshot `index/<vYYYYMMDD-HHMMSS>/`, manifest en dernier).
 2. GitHub → Actions → *Release* → `index_version=latest`, `config=A` ou `production`. Le job
-   récupère le snapshot (`eki pull-index`), évalue 3 questions par catégorie (≈ 9 questions,
-   quelques centimes), applique `evaluation/gate.yaml` et ne pousse l'image que si la porte est verte.
+   récupère le snapshot (`eki pull-index`), évalue les 30 questions du golden set (quelques
+   centimes, `cost_usd` dans le rapport), applique `evaluation/gate.yaml` et ne pousse l'image que
+   si la porte est verte. La porte exige au moins 10 réponses notées par RAGAS et un taux de
+   réponse ≥ 0,80 sur les questions sourçables : un échantillon réduit (`per_category`) échoue.
 3. Déploiement de l'image validée (commande affichée dans le résumé du job) :
    `ansible-playbook playbooks/40-deploy-backend.yml -e eki_vm_host=<vm> -e eki_config=A -e eki_backend_image=<acr>.azurecr.io/eki-backend:<sha>`.
    Sans `eki_backend_image`, le playbook reconstruit l'image sur la VM depuis `data/index/A` (chemin historique).

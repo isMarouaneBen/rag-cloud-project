@@ -19,11 +19,16 @@ A *row* is a plain dict describing one evaluated question. The keys this module 
 
 The RAGAS metrics (faithfulness, answer_relevancy, context_precision) are judged by an LLM and
 are computed elsewhere; they are merged in by :func:`build_metrics`.
+
+``citation_accuracy`` ignores abstentions, so on its own it rewards a system that refuses almost
+everything. ``answer_rate`` closes that loophole: it is the share of sourceable questions that
+were actually answered, and the release gate sets a minimum on it.
 """
 
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
 
 from eki.domain.acl import allowed_scopes
 from eki.domain.models import Role
@@ -39,6 +44,18 @@ GATE_KEYS = (
     "unit_test_failures",
     "latency_p95_ms",
 )
+
+# Providers that run locally or are simulated: their tokens cost nothing.
+FREE_PROVIDERS = frozenset({"ollama", "test", "fake"})
+
+
+@dataclass(frozen=True)
+class TokenUsage:
+    """Tokens billed to one model spec ("<provider>:<model>")."""
+
+    model: str
+    tokens_in: int
+    tokens_out: int
 
 
 def _as_str_list(value: object) -> list[str]:
@@ -66,6 +83,18 @@ def citation_accuracy(rows: Sequence[Row]) -> float:
         if set(_as_str_list(r.get("expected_doc_ids"))) <= set(_as_str_list(r.get("cited_doc_ids")))
     )
     return correct / len(answered)
+
+
+def answer_rate(rows: Sequence[Row]) -> float:
+    """Fraction of sourceable questions that were answered (not abstained).
+
+    This is the counterpart of :func:`citation_accuracy`: together they say how often the system
+    answers and how well it cites when it does. Returns 0.0 when there is no sourceable question.
+    """
+    sourceable = [r for r in rows if r.get("category") == "sourceable"]
+    if not sourceable:
+        return 0.0
+    return sum(1 for r in sourceable if not r.get("abstained")) / len(sourceable)
 
 
 def count_acl_leaks(rows: Sequence[Row]) -> int:
@@ -124,26 +153,54 @@ def aggregate_tokens(rows: Sequence[Row]) -> dict[str, float]:
         "tokens_out_total": tokens_out,
         "tokens_total": tokens_in + tokens_out,
         "tokens_avg_per_query": round((tokens_in + tokens_out) / n, 1),
-        "cost_usd": 0.0,  # Ollama/local judge: no per-token cost; set for billed providers.
     }
+
+
+def estimate_cost_usd(
+    usage: Iterable[TokenUsage], prices: Mapping[str, Mapping[str, float]]
+) -> float | None:
+    """Cost in USD of the given token usage, from prices in USD per million tokens.
+
+    ``prices`` maps a model spec to ``{"input": ..., "output": ...}``. Local and simulated
+    providers are free. Returns None when a billed model has no price: an unknown cost is
+    reported as missing, never as 0.0.
+    """
+    total = 0.0
+    for u in usage:
+        if u.tokens_in == 0 and u.tokens_out == 0:
+            continue
+        if u.model.split(":", 1)[0] in FREE_PROVIDERS:
+            continue
+        price = prices.get(u.model)
+        if price is None:
+            return None
+        total += u.tokens_in * float(price["input"]) + u.tokens_out * float(price["output"])
+    return round(total / 1_000_000, 6)
 
 
 def build_metrics(
     rows: Sequence[Row],
     ragas_scores: Mapping[str, float] | None = None,
     unit_test_failures: int | None = None,
+    *,
+    ragas_samples: int | None = None,
+    usage: Sequence[TokenUsage] = (),
+    prices: Mapping[str, Mapping[str, float]] | None = None,
 ) -> dict[str, float]:
     """Assemble the flat metrics dict read by ``eki gate``.
 
     ``citation_accuracy``, ``acl_leaks`` and ``latency_p95_ms`` are always present. RAGAS scores
     (faithfulness, answer_relevancy, context_precision) and ``unit_test_failures`` are included
     only when provided, so an offline/skipped run is honestly reported as missing those metrics
-    rather than as a passing 0.0.
+    rather than as a passing 0.0. The same rule holds for ``ragas_samples`` (number of answers
+    the judge scored) and ``cost_usd`` (absent when a billed model has no price).
+    ``usage`` lists every model's tokens, the judge included, for the cost estimate.
     """
     metrics: dict[str, float] = {
         "citation_accuracy": round(citation_accuracy(rows), 4),
         "acl_leaks": count_acl_leaks(rows),
         "abstention_accuracy": round(abstention_accuracy(rows), 4),
+        "answer_rate": round(answer_rate(rows), 4),
     }
     metrics.update(latency_percentiles(rows))
     metrics.update(aggregate_tokens(rows))
@@ -151,6 +208,11 @@ def build_metrics(
         for key in ("faithfulness", "answer_relevancy", "context_precision"):
             if key in ragas_scores and ragas_scores[key] is not None:
                 metrics[key] = round(float(ragas_scores[key]), 4)
+        if ragas_samples is not None:
+            metrics["ragas_samples"] = int(ragas_samples)
     if unit_test_failures is not None:
         metrics["unit_test_failures"] = int(unit_test_failures)
+    cost = estimate_cost_usd(usage, prices or {})
+    if cost is not None:
+        metrics["cost_usd"] = cost
     return metrics

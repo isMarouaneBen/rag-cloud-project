@@ -9,8 +9,10 @@
 
 For every question the production QA path (`eki.runtime.answer`) is run with the question's role,
 so citations, abstention, retrieved documents, tokens and latency are exactly what the API returns.
-RAGAS (faithfulness, answer_relevancy, context_precision) is judged by the configured provider's
-LLM/embeddings; it is skipped offline and degrades to a recorded reason if its wiring is missing.
+RAGAS (faithfulness, answer_relevancy, context_precision) is judged by `judge_model` (default: the
+generator itself, flagged as `judge_is_generator` in the report) and the provider's embeddings; it
+is skipped offline and degrades to a recorded reason if its wiring is missing. Judge tokens are
+counted and priced with the generator's through the provider profile's `pricing` table.
 Deterministic metrics (citation accuracy, ACL leakage, latency p50/p95, tokens, abstention) come
 from `eki.domain.eval_metrics`. The flat `metrics_<tag>.json` is gate-ready (`eki gate`).
 
@@ -30,6 +32,7 @@ import sys
 import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import NamedTuple
 
 from eki.config import settings_from_yaml
 from eki.domain import eval_metrics
@@ -42,6 +45,19 @@ GOLDEN_SET = ROOT / "evaluation" / "golden_set.csv"
 REPORTS_DIR = ROOT / "evaluation" / "reports"
 
 RAGAS_KEYS = ("faithfulness", "answer_relevancy", "context_precision")
+
+
+class RagasRun(NamedTuple):
+    scores: dict | None
+    status: str
+    samples: int = 0
+    judge_tokens: tuple[int, int] | None = (
+        None  # (input, output); None when not reported
+    )
+
+
+def judge_spec(settings) -> str:
+    return settings.judge_model or settings.llm_model
 
 
 def load_golden_set(path: Path) -> list[dict]:
@@ -115,22 +131,25 @@ async def evaluate_question(runtime, item: dict, scopes: dict[str, str]) -> dict
 
 
 def build_ragas_judge(settings):
-    """Best-effort RAGAS judge from the active provider. Raises on any missing wiring."""
+    """Best-effort RAGAS judge from `judge_model`. Raises on any missing wiring."""
     from ragas.embeddings import LangchainEmbeddingsWrapper
     from ragas.llms import LangchainLLMWrapper
 
-    provider = settings.llm_model.split(":", 1)[0]
+    judge = judge_spec(settings)
+    provider, _, judge_name = judge.partition(":")
+    if provider != settings.embedding_model.split(":", 1)[0]:
+        raise ValueError("judge_model and embedding_model must use the same provider")
     if provider == "ollama":
         from langchain_ollama import ChatOllama, OllamaEmbeddings
 
-        model = settings.llm_model.split(":", 1)[1]
+        model = judge_name
         emb = settings.embedding_model.split(":", 1)[1]
         chat = ChatOllama(model=model, base_url=settings.ollama_base_url, temperature=0)
         embeddings = OllamaEmbeddings(model=emb, base_url=settings.ollama_base_url)
     elif provider == "openai":
         from langchain_openai import ChatOpenAI, OpenAIEmbeddings
 
-        chat = ChatOpenAI(model=settings.llm_model.split(":", 1)[1], temperature=0)
+        chat = ChatOpenAI(model=judge_name, temperature=0)
         embeddings = OpenAIEmbeddings(model=settings.embedding_model.split(":", 1)[1])
     elif provider == "azure":
         from azure.identity import DefaultAzureCredential, get_bearer_token_provider
@@ -147,7 +166,7 @@ def build_ragas_judge(settings):
             "azure_ad_token_provider": token,
         }
         chat = AzureChatOpenAI(
-            azure_deployment=settings.llm_model.split(":", 1)[1],
+            azure_deployment=judge_name,
             temperature=0,
             **common,
         )
@@ -159,8 +178,21 @@ def build_ragas_judge(settings):
     return LangchainLLMWrapper(chat), LangchainEmbeddingsWrapper(embeddings)
 
 
-def run_ragas(rows: list[dict], settings) -> tuple[dict | None, str]:
-    """Score answered sourceable rows with RAGAS. Returns (scores|None, status)."""
+def judge_token_usage(result) -> tuple[int, int] | None:
+    """Total (input, output) judge tokens from a RAGAS result, None if it was not tracked."""
+    try:
+        usage = result.total_tokens()
+    except Exception:  # noqa: BLE001 - token tracking is informative, never blocks the scores
+        return None
+    usages = usage if isinstance(usage, list) else [usage]
+    return (
+        sum(int(u.input_tokens) for u in usages),
+        sum(int(u.output_tokens) for u in usages),
+    )
+
+
+def run_ragas(rows: list[dict], settings) -> RagasRun:
+    """Score answered sourceable rows with RAGAS (scores are None if the judge failed)."""
     samples = [
         {
             "question": r["question"],
@@ -172,10 +204,11 @@ def run_ragas(rows: list[dict], settings) -> tuple[dict | None, str]:
         if r["category"] == "sourceable" and not r["abstained"] and r["contexts"]
     ]
     if not samples:
-        return None, "no answered sourceable question with context"
+        return RagasRun(None, "no answered sourceable question with context")
     try:
         from datasets import Dataset
         from ragas import evaluate
+        from ragas.cost import get_token_usage_for_openai
         from ragas.metrics import answer_relevancy, context_precision, faithfulness
 
         judge_llm, judge_emb = build_ragas_judge(settings)
@@ -184,6 +217,7 @@ def run_ragas(rows: list[dict], settings) -> tuple[dict | None, str]:
             metrics=[faithfulness, answer_relevancy, context_precision],
             llm=judge_llm,
             embeddings=judge_emb,
+            token_usage_parser=get_token_usage_for_openai,
         )
         # RAGAS 0.2 returns per-sample score dictionaries, not a Mapping of means.
         # Reject incomplete/non-finite scores instead of averaging away judge failures.
@@ -195,9 +229,14 @@ def run_ragas(rows: list[dict], settings) -> tuple[dict | None, str]:
             if not all(math.isfinite(value) for value in values):
                 raise ValueError(f"RAGAS returned non-finite scores for {key}")
             out[key] = sum(values) / len(values)
-        return out, f"scored {len(samples)} sample(s)"
+        return RagasRun(
+            out,
+            f"scored {len(samples)} sample(s)",
+            len(samples),
+            judge_token_usage(result),
+        )
     except Exception as exc:  # noqa: BLE001 - degrade without aborting the deterministic report
-        return None, f"skipped: {type(exc).__name__}: {exc}"
+        return RagasRun(None, f"skipped: {type(exc).__name__}: {exc}")
 
 
 def count_unit_test_failures() -> int | None:
@@ -288,7 +327,8 @@ def main() -> None:
                 asyncio.run(evaluate_question(runtime, item, scopes)) for item in golden
             ]
         mode = "offline-simulated"
-        ragas_scores, ragas_status = None, "skipped (offline)"
+        generator = "test:offline"  # TestModel, whatever the config names
+        ragas = RagasRun(None, "skipped (offline)")
     else:
         settings = settings_from_yaml(
             str(args.config),
@@ -307,13 +347,31 @@ def main() -> None:
             asyncio.run(evaluate_question(runtime, item, scopes)) for item in golden
         ]
         mode = f"live:{settings.embedding_model}+{settings.llm_model}"
+        generator = settings.llm_model
         if args.skip_ragas:
-            ragas_scores, ragas_status = None, "skipped (--skip-ragas)"
+            ragas = RagasRun(None, "skipped (--skip-ragas)")
         else:
-            ragas_scores, ragas_status = run_ragas(rows, settings)
+            ragas = run_ragas(rows, settings)
 
+    # Generation tokens (rewrite/rerank included) are billed at the generator's price.
+    usage = [
+        eval_metrics.TokenUsage(
+            generator,
+            sum(int(r["tokens_in"] or 0) for r in rows),
+            sum(int(r["tokens_out"] or 0) for r in rows),
+        )
+    ]
+    if ragas.judge_tokens is not None:
+        usage.append(eval_metrics.TokenUsage(judge_spec(settings), *ragas.judge_tokens))
     unit_failures = None if args.skip_tests else count_unit_test_failures()
-    metrics = eval_metrics.build_metrics(rows, ragas_scores, unit_failures)
+    metrics = eval_metrics.build_metrics(
+        rows,
+        ragas.scores,
+        unit_failures,
+        ragas_samples=ragas.samples if ragas.scores else None,
+        usage=usage,
+        prices={spec: price.model_dump() for spec, price in settings.pricing.items()},
+    )
 
     index_version = rows[0]["index_version"] if rows else None
     model_version = rows[0]["model_version"] if rows else None
@@ -329,7 +387,12 @@ def main() -> None:
         "embedding_model": settings.embedding_model,
         "prompt_style": settings.prompt_style,
         "questions": len(golden),
-        "ragas_status": ragas_status,
+        "judge_model": None if args.offline else judge_spec(settings),
+        "judge_is_generator": None
+        if args.offline
+        else judge_spec(settings) == generator,
+        "judge_tokens": list(ragas.judge_tokens) if ragas.judge_tokens else None,
+        "ragas_status": ragas.status,
         "metrics": metrics,
         "rows": rows,
     }
@@ -373,10 +436,21 @@ def main() -> None:
 
     print(
         json.dumps(
-            {"mode": mode, "ragas_status": ragas_status, "metrics": metrics}, indent=2
+            {"mode": mode, "ragas_status": ragas.status, "metrics": metrics}, indent=2
         )
     )
     print(f"\nReports written to {REPORTS_DIR}")
+    if report["judge_is_generator"]:
+        print(
+            "WARNING: the RAGAS judge is the generator itself (self-preference bias); "
+            "set judge_model to another deployment.",
+            file=sys.stderr,
+        )
+    if "cost_usd" not in metrics:
+        print(
+            "WARNING: cost_usd unknown, a billed model has no price in `pricing`.",
+            file=sys.stderr,
+        )
     if metrics["acl_leaks"] > 0:
         print("ACL LEAK DETECTED", file=sys.stderr)
         sys.exit(1)
