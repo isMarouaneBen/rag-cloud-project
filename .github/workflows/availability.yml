@@ -1,0 +1,53 @@
+# External availability probe for the public demo (docs/RUNBOOK.md §2).
+# Application Insights alerts only see requests that reach the API: a VM that is down sends
+# nothing and raises nothing. This job checks from outside, every hour, that the public URL
+# answers /health/ready and that the TLS certificate is not about to expire. A failed run
+# emails the person who last changed this schedule (GitHub notification settings).
+name: Availability
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: availability
+  cancel-in-progress: false
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      # Repository variable EKI_PUBLIC_URL overrides the lab VM address.
+      EKI_PUBLIC_URL: ${{ vars.EKI_PUBLIC_URL || 'https://eki-backend-demo-amine.denmarkeast.cloudapp.azure.com' }}
+      CERT_MIN_DAYS: "14"
+    steps:
+      - name: Readiness
+        shell: bash
+        run: |
+          # Three tries, 30 s apart: one dropped request is not an outage.
+          for attempt in 1 2 3; do
+            code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 15 "$EKI_PUBLIC_URL/health/ready" || true)
+            echo "attempt $attempt: HTTP $code"
+            [[ "$code" == "200" ]] && exit 0
+            sleep 30
+          done
+          echo "::error::$EKI_PUBLIC_URL/health/ready did not return 200 after 3 attempts (last: $code)"
+          exit 1
+
+      - name: TLS certificate expiry
+        shell: bash
+        run: |
+          host=${EKI_PUBLIC_URL#https://}; host=${host%%/*}
+          end=$(echo | openssl s_client -servername "$host" -connect "$host:443" 2>/dev/null \
+            | openssl x509 -noout -enddate | cut -d= -f2)
+          [[ -n "$end" ]] || { echo "::error::could not read the certificate of $host"; exit 1; }
+          days=$(( ($(date -d "$end" +%s) - $(date +%s)) / 86400 ))
+          echo "certificate expires $end ($days days)"
+          if (( days < CERT_MIN_DAYS )); then
+            echo "::error::TLS certificate expires in $days days: check certbot.timer on the VM"
+            exit 1
+          fi

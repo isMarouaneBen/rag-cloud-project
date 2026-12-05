@@ -33,9 +33,13 @@ Fenêtre : 28 jours glissants. Ce sont des objectifs de démonstration, à revoi
 | Sécurité | 0 fuite ACL | `gate-offline.yaml` (chaque push) et `gate.yaml` (release) | CI / release bloquées |
 | Coût | ≤ 100 USD/mois sur `rg-eki` | budget Azure, `cost_usd` des évènements `answer` | courriels à 25/50/75/90/100 % |
 
-Limite connue : une panne totale de la VM ne produit aucune requête, donc aucune alerte 5xx. Un
-test de disponibilité Application Insights (~10 USD/mois) n'a pas été ajouté pour le budget ;
-vérifier `/health/ready` à la main avant une démonstration.
+Une panne totale de la VM ne produit aucune requête, donc aucune alerte 5xx. La sonde externe
+`.github/workflows/availability.yml` couvre ce cas sans crédit Azure : toutes les heures, elle
+vérifie `GET /health/ready` (3 essais à 30 s) et la validité du certificat TLS (≥ 14 jours). Un échec
+envoie un courriel GitHub à la dernière personne qui a modifié la planification. L'adresse vient de
+la variable de dépôt `EKI_PUBLIC_URL` (par défaut la VM de laboratoire). Limites : détection en une
+heure au pire, sans historique de disponibilité ; GitHub suspend les planifications d'un dépôt
+public inactif depuis 60 jours.
 
 ## 3. Requêtes utiles (Application Insights → Journaux)
 
