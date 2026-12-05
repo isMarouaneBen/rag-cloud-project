@@ -131,6 +131,18 @@ async def evaluate_question(runtime, item: dict, scopes: dict[str, str]) -> dict
     }
 
 
+async def evaluate_all(
+    runtime, golden: list[dict], scopes: dict[str, str]
+) -> list[dict]:
+    """Ask the questions one after another in ONE event loop.
+
+    The model clients keep pooled connections bound to the loop that opened them: one
+    asyncio.run per question made every other call fail on a closed loop, and each failed
+    generation was graded as an abstention (live answer_rate 0.5 instead of 1.0).
+    """
+    return [await evaluate_question(runtime, item, scopes) for item in golden]
+
+
 def build_ragas_judge(settings):
     """Best-effort RAGAS judge from `judge_model`. Raises on any missing wiring."""
     from ragas.embeddings import LangchainEmbeddingsWrapper
@@ -324,9 +336,7 @@ def main() -> None:
         with tempfile.TemporaryDirectory(prefix="eki-eval-") as scratch:
             runtime, settings = make_offline_runtime(args.config, Path(scratch))
             scopes = doc_scope_map(runtime.index)
-            rows = [
-                asyncio.run(evaluate_question(runtime, item, scopes)) for item in golden
-            ]
+            rows = asyncio.run(evaluate_all(runtime, golden, scopes))
         mode = "offline-simulated"
         generator = "test:offline"  # TestModel, whatever the config names
         ragas = RagasRun(None, "skipped (offline)")
@@ -344,9 +354,7 @@ def main() -> None:
                 "AZURE_OPENAI_ENDPOINT and Entra ID access."
             ) from None
         scopes = doc_scope_map(runtime.index)
-        rows = [
-            asyncio.run(evaluate_question(runtime, item, scopes)) for item in golden
-        ]
+        rows = asyncio.run(evaluate_all(runtime, golden, scopes))
         mode = f"live:{settings.embedding_model}+{settings.llm_model}"
         generator = settings.llm_model
         if args.skip_ragas:

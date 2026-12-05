@@ -162,3 +162,20 @@ def test_judge_and_embeddings_must_share_a_provider(evaluator):
     )
     with pytest.raises(ValueError, match="same provider"):
         evaluator.build_ragas_judge(settings)
+
+
+def test_all_questions_share_one_event_loop(evaluator, monkeypatch):
+    """One loop per question broke pooled model connections: every other answer abstained."""
+    import asyncio
+
+    loops = []
+
+    async def fake_question(runtime, item, scopes):
+        loops.append(asyncio.get_running_loop())
+        return {"id": item["id"]}
+
+    monkeypatch.setattr(evaluator, "evaluate_question", fake_question)
+    golden = [{"id": f"G{i}"} for i in range(4)]
+    rows = asyncio.run(evaluator.evaluate_all(None, golden, {}))
+    assert [r["id"] for r in rows] == ["G0", "G1", "G2", "G3"]
+    assert len(set(map(id, loops))) == 1
