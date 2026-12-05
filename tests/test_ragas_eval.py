@@ -179,3 +179,33 @@ def test_all_questions_share_one_event_loop(evaluator, monkeypatch):
     rows = asyncio.run(evaluator.evaluate_all(None, golden, {}))
     assert [r["id"] for r in rows] == ["G0", "G1", "G2", "G3"]
     assert len(set(map(id, loops))) == 1
+
+
+def test_ragas_judges_the_answer_without_citation_tags(evaluator):
+    """Citation tags are not claims: left in, they halved faithfulness of correct answers."""
+    text = "Le crédit est de 22 jours ouvrés [RH-001 | section Règle]. Voir aussi [IT-2|3]."
+    assert (
+        evaluator.strip_citation_tags(text)
+        == "Le crédit est de 22 jours ouvrés. Voir aussi."
+    )
+    assert (
+        evaluator.strip_citation_tags("Sans citation [note].")
+        == "Sans citation [note]."
+    )
+
+
+def test_ragas_samples_are_stripped(evaluator, monkeypatch, sample_rows):
+    import ragas
+
+    seen = {}
+    sample_rows[0]["answer"] = "Casablanca [PUB-1 | Adresse]."
+    monkeypatch.setattr(evaluator, "build_ragas_judge", lambda settings: (None, None))
+
+    def fake_evaluate(dataset, **kwargs):
+        seen["answers"] = list(dataset["answer"])
+        raise RuntimeError("stop after capture")
+
+    monkeypatch.setattr(ragas, "evaluate", fake_evaluate)
+    result = evaluator.run_ragas(sample_rows, None)
+    assert result.scores is None  # the judge "failed", the report degrades
+    assert seen["answers"] == ["Casablanca.", "Casablanca."]

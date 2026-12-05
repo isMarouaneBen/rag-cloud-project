@@ -204,12 +204,25 @@ def judge_token_usage(result) -> tuple[int, int] | None:
     )
 
 
+# Same pattern as the parser in eki.domain.services.qa: "[doc_id | section]".
+_CITATION_TAG = re.compile(r"\s*\[\s*[^\[\]|]+?\s*\|\s*[^\]]+?\s*\]")
+
+
+def strip_citation_tags(text: str) -> str:
+    """Answer prose as RAGAS should judge it.
+
+    RAGAS reads "[RH-001 | section X]" as a claim that the contexts do not state, so a correct
+    one-sentence answer scored 0.5. Citations are graded separately (citation_accuracy).
+    """
+    return _CITATION_TAG.sub("", text).strip()
+
+
 def run_ragas(rows: list[dict], settings) -> RagasRun:
     """Score answered sourceable rows with RAGAS (scores are None if the judge failed)."""
     samples = [
         {
             "question": r["question"],
-            "answer": r["answer"],
+            "answer": strip_citation_tags(r["answer"]),
             "contexts": r["contexts"],
             "ground_truth": r["ground_truth"],
         }
