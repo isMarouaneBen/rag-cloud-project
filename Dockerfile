@@ -1,6 +1,7 @@
 # Stage 1: frontend (Vite + React) -> /src/frontend/dist
 # Base images are pinned by digest (Dependabot keeps them current, see .github/dependabot.yml).
-FROM node:25-alpine@sha256:bdf2cca6fe3dabd014ea60163eca3f0f7015fbd5c7ee1b0e9ccb4ced6eb02ef4 AS frontend
+# Runtime versions match CI and the locks (Python 3.13, Node 24): change them in all three at once.
+FROM node:24-alpine@sha256:c20202e30389495313c0525dea9595a486ff2b09dda6bdf40bf95706e2498a54 AS frontend
 WORKDIR /src/frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
@@ -8,7 +9,7 @@ COPY frontend/ ./
 RUN npm run build
 
 # Stage 2: API + CLI, index snapshot baked in, frontend served from the same process
-FROM python:3.15-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e
+FROM python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
 
 # Snapshot baked into the image; the Azure deployment passes --build-arg INDEX_DIR=data/index/A.
 ARG INDEX_DIR=data/index/current
