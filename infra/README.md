@@ -109,7 +109,7 @@ Trois boucles, de la moins chère à la plus chère :
    si la porte est verte. La porte exige au moins 10 réponses notées par RAGAS et un taux de
    réponse ≥ 0,80 sur les questions sourçables : un échantillon réduit (`per_category`) échoue.
 3. Déploiement de l'image validée (commande affichée dans le résumé du job) :
-   `ansible-playbook playbooks/40-deploy-backend.yml -e eki_vm_host=<vm> -e eki_config=A -e eki_backend_image=<acr>.azurecr.io/eki-backend:<sha>`.
+   `ansible-playbook playbooks/40-deploy-backend.yml -e eki_vm_host=<vm> -e eki_config=production -e eki_backend_image=<acr>.azurecr.io/eki-backend:<sha>`.
    Sans `eki_backend_image`, le playbook reconstruit l'image sur la VM depuis `data/index/A` (chemin historique).
 
 **Mise en place (une fois) :** `20-apply.yml` crée `id-eki-ci` (Blob Reader, OpenAI User, AcrPush) et

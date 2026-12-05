@@ -24,7 +24,7 @@ on:
         description: "Config served by the release (both reuse index A; B needs its own index)"
         type: choice
         options: [A, production]
-        default: A
+        default: production
       per_category:
         description: "Golden-set questions per category (0 = all 30; the gate needs >= 10 RAGAS samples)"
         default: "0"
