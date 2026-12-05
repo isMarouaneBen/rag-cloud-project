@@ -13,6 +13,7 @@ from eki.api.rate_limit import SlidingWindowLimiter
 from eki.api.routers import auth, health, query, release
 from eki.api.settings import ApiSettings
 from eki.config import Settings
+from eki.release import prompt_version
 from eki.runtime import Runtime, build_runtime, load_settings
 
 logger = logging.getLogger("eki.api")
@@ -38,6 +39,7 @@ def create_app(
     async def lifespan(app: FastAPI):
         app.state.runtime = runtime if runtime is not None else build_runtime(settings)
         rt: Runtime = app.state.runtime
+        app.state.prompt_version = prompt_version()
         logger.info(
             "runtime ready: index=%s llm=%s embeddings=%s mode=%s frontend=%s",
             rt.index.index_version,

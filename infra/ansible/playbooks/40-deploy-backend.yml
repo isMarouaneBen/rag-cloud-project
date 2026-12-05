@@ -61,6 +61,8 @@
         ansible_python_interpreter: auto_silent
         eki_openai_endpoint: "{{ out.openai_endpoint.value }}"
         eki_api_client_id: "{{ out.api_identity_client_id.value }}"
+        # Empty until Terraform has created Application Insights: telemetry then stays off.
+        eki_app_insights: "{{ (out.app_insights_connection_string | default({})).value | default('') }}"
         eki_acr_name: "{{ out.acr_name.value }}"
         eki_acr_server: "{{ out.acr_login_server.value }}"
         eki_release: "{{ git_sha.stdout | trim }}{{ '-dirty' if (git_dirty.stdout | trim) else '' }}"
@@ -337,6 +339,7 @@
           AZURE_OPENAI_ENDPOINT={{ eki_openai_endpoint }}
           OPENAI_API_VERSION=2024-10-21
           AZURE_CLIENT_ID={{ eki_api_client_id }}
+          APPLICATIONINSIGHTS_CONNECTION_STRING={{ eki_app_insights }}
           OMP_NUM_THREADS=1
           OPENBLAS_NUM_THREADS=1
 

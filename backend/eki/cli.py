@@ -324,6 +324,7 @@ def serve(
     from eki.api.app import create_app
     from eki.api.logging_config import configure_logging
     from eki.api.settings import ApiSettings
+    from eki.api.telemetry import configure_telemetry
 
     s = _settings(
         config or os.environ.get("EKI_CONFIG"),
@@ -333,8 +334,12 @@ def serve(
     try:
         _runtime(s)  # fail closed before binding the port; the app reloads it in its lifespan
         api_settings = ApiSettings(**({"frontend_dir": frontend_dir} if frontend_dir else {}))
-        application = create_app(s, api_settings=api_settings)
+        # Order matters: logging resets the eki handlers, telemetry adds its exporter to them,
+        # then the app is created so FastAPI instrumentation applies to it.
         configure_logging(api_settings.log_format)
+        if configure_telemetry():
+            typer.echo("telemetry: Application Insights export enabled")
+        application = create_app(s, api_settings=api_settings)
     except (RuntimeError, ValueError) as exc:
         typer.echo(str(exc), err=True)
         raise typer.Exit(2) from exc
