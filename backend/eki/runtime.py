@@ -39,6 +39,7 @@ class Runtime:
     llm: LLMPort
     rewriter: QueryRewriterPort | None
     reranker: RerankerPort | None
+    release: dict[str, Any] | None = None  # release.json of a gated image, None otherwise
 
 
 def load_settings(config: str | None, providers: str | None = None, **overrides: Any) -> Settings:
@@ -47,7 +48,8 @@ def load_settings(config: str | None, providers: str | None = None, **overrides:
     if config:
         return settings_from_yaml(config, providers=providers, **overrides)
     if providers:
-        return settings_from_yaml(providers, **overrides)
+        # A provider profile alone is not an experiment.
+        return settings_from_yaml(providers, **{"experiment": None, **overrides})
     return Settings(**overrides)
 
 
@@ -60,6 +62,7 @@ def build_runtime(settings: Settings, *, model: Model | None = None) -> Runtime:
     from eki.adapters.index.faiss_index import FaissIndex, read_manifest
     from eki.adapters.llm.pydantic_ai import PydanticAILLM
     from eki.adapters.llm.retrieval import LLMQueryRewriter, LLMReranker
+    from eki.release import check_release, read_release
 
     s = settings
     if not (s.index_dir / "manifest.json").exists():
@@ -70,6 +73,11 @@ def build_runtime(settings: Settings, *, model: Model | None = None) -> Runtime:
         raise RuntimeLoadError("Embedding model differs from the snapshot. Rebuild the index.")
     if embedder.dims != index.dims:
         raise RuntimeLoadError(f"Embedder dims {embedder.dims} != index dims {index.dims}")
+    release = read_release(s.index_dir)
+    if release is not None:
+        problems = check_release(release, s, index.snapshot_sha256)
+        if problems:
+            raise RuntimeLoadError("Not the gated release: " + "; ".join(problems))
 
     lexical: LexicalIndexPort | None = None
     if s.retrieval.mode == "hybrid":
@@ -116,6 +124,7 @@ def build_runtime(settings: Settings, *, model: Model | None = None) -> Runtime:
         llm=llm,
         rewriter=rewriter,
         reranker=reranker,
+        release=release,
     )
 
 

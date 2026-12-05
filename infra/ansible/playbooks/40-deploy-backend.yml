@@ -61,6 +61,8 @@
         ansible_python_interpreter: auto_silent
         eki_openai_endpoint: "{{ out.openai_endpoint.value }}"
         eki_api_client_id: "{{ out.api_identity_client_id.value }}"
+        # Empty until Terraform has created Application Insights: telemetry then stays off.
+        eki_app_insights: "{{ (out.app_insights_connection_string | default({})).value | default('') }}"
         eki_acr_name: "{{ out.acr_name.value }}"
         eki_acr_server: "{{ out.acr_login_server.value }}"
         eki_release: "{{ git_sha.stdout | trim }}{{ '-dirty' if (git_dirty.stdout | trim) else '' }}"
@@ -93,11 +95,40 @@
           {{ index_snapshot }}/manifest.json exists (Azure embeddings index), or pass
           -e eki_backend_image=<acr>.azurecr.io/eki-backend:<sha> from release.yml.
 
-    - name: Ensure Docker is installed
+    - name: Ensure Docker and automatic security updates are installed
       ansible.builtin.apt:
-        name: [docker.io, certbot, curl]
+        name: [docker.io, certbot, curl, unattended-upgrades]
         state: present
         update_cache: true
+
+    - name: Enable unattended security upgrades
+      ansible.builtin.copy:
+        dest: /etc/apt/apt.conf.d/20auto-upgrades
+        mode: "0644"
+        content: |
+          APT::Periodic::Update-Package-Lists "1";
+          APT::Periodic::Unattended-Upgrade "1";
+
+    # Key-only SSH (this playbook itself connects with a key). The Azure NSG remains the network
+    # firewall: ufw is not used because Docker publishes ports through its own iptables rules.
+    - name: Harden the SSH daemon (no password, no root login)
+      ansible.builtin.copy:
+        dest: /etc/ssh/sshd_config.d/60-eki-hardening.conf
+        mode: "0644"
+        content: |
+          PasswordAuthentication no
+          KbdInteractiveAuthentication no
+          PermitRootLogin no
+          X11Forwarding no
+          MaxAuthTries 3
+        validate: /usr/sbin/sshd -t -f %s
+      register: sshd_hardening
+
+    - name: Reload SSH after hardening
+      ansible.builtin.service:
+        name: ssh
+        state: reloaded
+      when: sshd_hardening.changed
 
     - name: Ensure Docker service is running
       ansible.builtin.service:
@@ -228,25 +259,6 @@
       no_log: true
       when: eki_rotate_it_password | default(false) | bool
 
-    - name: Write the non-secret runtime environment
-      ansible.builtin.copy:
-        dest: "{{ app_dir }}/eki.env"
-        mode: "0640"
-        content: |
-          EKI_ENV=prod
-          EKI_CONFIG=evaluation/configs/{{ eki_config | default('production') }}.yaml
-          EKI_PROVIDERS=evaluation/providers/azure.yaml
-          EKI_INDEX_DIR=/app/data/index/current
-          EKI_LLM_MODEL=azure:chat
-          EKI_EMBEDDING_MODEL=azure:embeddings
-          EKI_API_REQUEST_TIMEOUT_S=90
-          EKI_CORS_ORIGINS={{ eki_cors_origins | default('') }}
-          AZURE_OPENAI_ENDPOINT={{ eki_openai_endpoint }}
-          OPENAI_API_VERSION=2024-10-21
-          AZURE_CLIENT_ID={{ eki_api_client_id }}
-          OMP_NUM_THREADS=1
-          OPENBLAS_NUM_THREADS=1
-
     # Release path: deploy the exact image that release.yml gated and pushed, e.g.
     #   -e eki_backend_image=<acr>.azurecr.io/eki-backend:<sha>
     # The ACR token is short-lived (3 h), issued to the operator's az session, never stored.
@@ -287,6 +299,50 @@
       changed_when: "'naming to' in docker_build.stdout or 'writing image' in docker_build.stdout"
       when: eki_backend_image is not defined
 
+    # A gated image carries release.json (release.yml): it names the experiment config that
+    # passed the gate. The deploy serves that config, never one chosen again by hand; the API
+    # itself refuses to start if config, snapshot or model differ from the record.
+    - name: Read the release manifest baked into the image
+      ansible.builtin.command:
+        cmd: >-
+          docker run --rm --entrypoint cat {{ eki_backend_image | default('eki-backend:' ~ eki_release) | quote }}
+          /app/data/index/current/release.json
+      register: image_release
+      changed_when: false
+      failed_when: false
+
+    - name: Use the gated experiment config
+      ansible.builtin.set_fact:
+        eki_served_config: "{{ (image_release.stdout | from_json).config if image_release.rc == 0 else (eki_config | default('production')) }}"
+
+    - name: Refuse a config that differs from the gated one
+      ansible.builtin.assert:
+        that: eki_config is not defined or eki_config == eki_served_config
+        fail_msg: >-
+          The image was gated with config '{{ eki_served_config }}', not '{{ eki_config }}'.
+          Drop -e eki_config, or run release.yml again with the config you want to serve.
+      when: image_release.rc == 0
+
+    - name: Write the non-secret runtime environment
+      ansible.builtin.copy:
+        dest: "{{ app_dir }}/eki.env"
+        mode: "0640"
+        content: |
+          EKI_ENV=prod
+          EKI_CONFIG=evaluation/configs/{{ eki_served_config }}.yaml
+          EKI_PROVIDERS=evaluation/providers/azure.yaml
+          EKI_INDEX_DIR=/app/data/index/current
+          EKI_LLM_MODEL=azure:chat
+          EKI_EMBEDDING_MODEL=azure:embeddings
+          EKI_API_REQUEST_TIMEOUT_S=90
+          EKI_CORS_ORIGINS={{ eki_cors_origins | default('') }}
+          AZURE_OPENAI_ENDPOINT={{ eki_openai_endpoint }}
+          OPENAI_API_VERSION=2024-10-21
+          AZURE_CLIENT_ID={{ eki_api_client_id }}
+          APPLICATIONINSIGHTS_CONNECTION_STRING={{ eki_app_insights }}
+          OMP_NUM_THREADS=1
+          OPENBLAS_NUM_THREADS=1
+
     - name: Activate the backend and HTTPS proxy with rollback
       ansible.builtin.script: >-
         ../files/activate-demo.sh {{ eki_vm_host | quote }}
@@ -295,7 +351,7 @@
 
     - name: Verify the public HTTPS endpoint from the operator machine
       ansible.builtin.uri:
-        url: "https://{{ eki_vm_host }}/health"
+        url: "https://{{ eki_vm_host }}/health/ready"
         return_content: true
       delegate_to: localhost
       become: false

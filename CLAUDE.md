@@ -24,6 +24,10 @@ reuses index A for the advanced pipeline. Never apply the cosine min_score to RR
 Filter scopes before reranking/generation; preserve the original query and fail closed on invalid
 reranker IDs. Production readiness still requires live evaluation, API auth and operational checks.
 
+ADR-006 records the network posture (public PaaS endpoints, Entra ID as the perimeter) and what
+production would require. Operations live in `docs/RUNBOOK.md` (SLOs, alerts, KQL) and
+`docs/THREAT-MODEL.md`; gated images carry `release.json`, which the runtime enforces (`eki/release.py`).
+
 ADR-005 records that the live demo runs on a VM (`infra/ansible/playbooks/40-deploy-backend.yml`,
 image tagged with the git SHA) rather than Container Apps, which stays optional in Terraform.
 CI gates on `evaluation/gate-offline.yaml` (ACL leaks, abstention regression vs

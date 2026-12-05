@@ -27,8 +27,10 @@ connexion, par choix.
 
 | Méthode | Route | Auth | Réponses |
 |---|---|---|---|
-| `GET` | `/health` | non | 200 `HealthResponse` (version d'index, modèles, chunks par périmètre) |
-| `POST` | `/auth/login` | non | 200 `TokenResponse` · 400 corps invalide · 401 identifiants invalides |
+| `GET` | `/health/live` | non | 200 `{"status": "ok"}` : le processus répond (sonde de vivacité, `HEALTHCHECK` Docker) |
+| `GET` | `/health/ready`, `/health` | non | 200 `{"status": "ok", "frontend": bool}` · 503 `not_ready` si le snapshot est vide. Aucun détail de modèle ni d'index : ce sont des sondes publiques |
+| `GET` | `/api/release` | `Authorization: Bearer <jwt>` | 200 `ReleaseResponse` : config servie, version et SHA-256 du snapshot, modèles (dont le modèle réellement servi), empreinte des prompts, `release.json` de l'image validée · 401 |
+| `POST` | `/auth/login` | non | 200 `TokenResponse` · 400 corps invalide · 401 identifiants invalides · 429 plus de 10 tentatives/min pour un même compte |
 | `POST` | `/api/query` | `Authorization: Bearer <jwt>` | 200 `Answer` (§5.3) · 400 question vide, > 2000 car. ou champ inattendu (`role`) · 401 jeton absent/invalide/expiré · 403 rôle inconnu · 413 corps > 16 Ko · 504 délai dépassé · 500 contrôlé |
 | `GET` | `/` | non | interface web si `EKI_FRONTEND_DIR` existe, sinon 404 JSON |
 

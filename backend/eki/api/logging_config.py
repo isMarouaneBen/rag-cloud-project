@@ -8,7 +8,33 @@ import json
 import logging
 from datetime import UTC, datetime
 
-_EXTRA_FIELDS = ("trace_id", "method", "path", "status", "duration_ms", "user", "role")
+_EXTRA_FIELDS = (
+    "trace_id",
+    "method",
+    "path",
+    "status",
+    "duration_ms",
+    "user",
+    "role",
+    # "answer" event, one per /api/query (see routers/query.py): operational data only.
+    "abstained",
+    "citations",
+    "fallbacks",
+    "latency_ms",
+    "rewrite_ms",
+    "retrieval_ms",
+    "rerank_ms",
+    "generation_ms",
+    "tokens_in",
+    "tokens_out",
+    "cost_usd",
+    "experiment",
+    "retrieval_mode",
+    "llm_model",
+    "served_model",
+    "index_version",
+    "prompt_version",
+)
 
 
 class JsonFormatter(logging.Formatter):

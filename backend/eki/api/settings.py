@@ -27,6 +27,8 @@ class ApiSettings(BaseSettings):
     api_request_timeout_s: float = Field(default=30.0, gt=0, allow_inf_nan=False)
     api_max_body_bytes: int = Field(default=16_384, gt=0)
     api_rate_limit_per_minute: int = Field(default=30, ge=0)  # per user on /api/query; 0 = off
+    # Login attempts per username per minute (brute force on the shared demo accounts); 0 = off.
+    login_rate_limit_per_minute: int = Field(default=10, ge=0)
     log_format: Literal["json", "text"] = "json"
     frontend_dir: Path = Path("frontend/dist")
     cors_origins: str = ""  # comma-separated; empty = same-origin only, no CORS middleware

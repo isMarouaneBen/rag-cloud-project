@@ -32,6 +32,9 @@ class Settings(BaseSettings):
     # `providers:`; the CLI `--providers` flag or EKI_PROVIDERS overrides it. The domain only
     # sees "<provider>:<model>" specs, so switching local <-> cloud is a YAML change.
     providers: Path | None = None
+    # Name of the experiment YAML (its stem: "A", "production"...), set by settings_from_yaml.
+    # A gated release records it, and the runtime refuses to serve another one.
+    experiment: str | None = None
 
     # LLM: "<provider>:<model>", provider in {ollama, azure, openai, test}
     llm_model: str = "ollama:qwen2.5:7b-instruct"
@@ -127,7 +130,7 @@ def settings_from_yaml(
     a local model or a cloud deployment.
     """
     path = Path(path)
-    values = load_yaml(path)
+    values = {"experiment": path.stem, **load_yaml(path)}
     profile = _resolve_providers(path, values, providers)
     if profile is not None:
         provider_values = load_yaml(profile)

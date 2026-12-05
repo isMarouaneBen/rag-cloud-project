@@ -36,14 +36,33 @@ class TokenResponse(BaseModel):
     username: str
 
 
-class HealthResponse(BaseModel):
+class LiveResponse(BaseModel):
+    """Liveness: the process answers. Never depends on the index or the providers."""
+
     status: str = "ok"
+
+
+class HealthResponse(BaseModel):
+    """Readiness, public on purpose: no model, index or version detail (see /api/release)."""
+
+    status: str = "ok"
+    frontend: bool
+
+
+class ReleaseResponse(BaseModel):
+    """What is actually served, for authenticated users: snapshot, models, prompts, release."""
+
+    experiment: str | None
     index_version: str
+    snapshot_sha256: str | None
+    chunks_per_scope: dict[str, int]
     embedding_model: str
     llm_model: str
+    served_model: str | None
     retrieval_mode: str
-    chunks_per_scope: dict[str, int]
-    frontend: bool
+    prompt_style: str
+    prompt_version: str
+    release: dict | None = None  # release.json baked by release.yml, None outside a release
 
 
 class ErrorResponse(BaseModel):

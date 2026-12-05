@@ -11,7 +11,8 @@ The domain only sees LLMPort; which provider answers is chosen in evaluation/pro
 """
 
 import os
-from dataclasses import dataclass
+from contextvars import ContextVar
+from dataclasses import dataclass, field
 
 from pydantic_ai import Agent
 from pydantic_ai.models import Model
@@ -65,8 +66,14 @@ class PydanticAILLM:
 
     model_version: str
     _agent: Agent[None, str]
-    last_tokens_in: int = 0
-    last_tokens_out: int = 0
+    # Token usage of the last call *in the current request*. One adapter serves concurrent
+    # requests, so a plain attribute would report another request's tokens; a ContextVar is
+    # per asyncio task, and asyncio.wait_for (Python >= 3.12) awaits the call in that task.
+    _usage: ContextVar[tuple[int, int]] = field(
+        default_factory=lambda: ContextVar("eki_llm_usage", default=(0, 0))
+    )
+    # Model name reported by the provider (e.g. gpt-4.1-mini-2025-04-14 behind azure:chat).
+    served_model: str | None = None
 
     @classmethod
     def from_spec(
@@ -91,9 +98,17 @@ class PydanticAILLM:
         agent: Agent[None, str] = Agent(model, output_type=str, model_settings=settings, retries=0)
         return cls(model_version=spec, _agent=agent)
 
+    @property
+    def last_tokens_in(self) -> int:
+        return self._usage.get()[0]
+
+    @property
+    def last_tokens_out(self) -> int:
+        return self._usage.get()[1]
+
     async def generate(self, system: str, user: str) -> str:
         result = await self._agent.run(user, instructions=system)
         usage = result.usage
-        self.last_tokens_in = usage.input_tokens or 0
-        self.last_tokens_out = usage.output_tokens or 0
+        self._usage.set((usage.input_tokens or 0, usage.output_tokens or 0))
+        self.served_model = result.response.model_name or self.served_model
         return result.output

@@ -88,3 +88,9 @@ output "container_app_fqdn" {
   description = "Public FQDN of the optional Container Apps backend (null when disabled)."
   value       = try(azurerm_container_app.backend[0].ingress[0].fqdn, null)
 }
+
+output "app_insights_connection_string" {
+  description = "Set as APPLICATIONINSIGHTS_CONNECTION_STRING on the API. Not a credential: ingestion requires Entra ID."
+  value       = var.enable_app_insights ? azurerm_application_insights.main[0].connection_string : ""
+  sensitive   = true
+}

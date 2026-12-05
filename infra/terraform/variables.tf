@@ -127,6 +127,12 @@ variable "log_daily_quota_gb" {
   default     = 1
 }
 
+variable "enable_app_insights" {
+  description = "Application Insights for the API (requests + answer events) and its three SLO alerts."
+  type        = bool
+  default     = true
+}
+
 variable "enable_diagnostics" {
   description = "Send audit logs and metrics to Log Analytics."
   type        = bool

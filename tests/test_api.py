@@ -23,9 +23,7 @@ def test_health_ok(api_client):
     response = client.get("/health")
     assert response.status_code == 200
     body = response.json()
-    assert body["status"] == "ok" and body["index_version"] == "vtest"
-    assert set(body["chunks_per_scope"]) == {"public", "it", "rh"}
-    assert body["frontend"] is False
+    assert body == {"status": "ok", "frontend": False}
     assert "secret" not in response.text.lower() and "\\\\" not in response.text
     assert response.headers["X-Trace-Id"]
 
@@ -278,7 +276,7 @@ def test_app_builds_runtime_from_saved_snapshot(built_index, tmp_path, api_env):
         api_settings=ApiSettings(_env_file=None, frontend_dir=tmp_path / "none"),
     )
     with TestClient(app) as client:
-        assert client.get("/health").json()["index_version"] == "vtest"
+        assert client.get("/health/ready").json()["status"] == "ok"
 
     index.save(index_dir, extra_manifest={"embedding_model": "other-model"})
     with pytest.raises(RuntimeLoadError, match="differs from the snapshot"):

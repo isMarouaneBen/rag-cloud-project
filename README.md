@@ -13,6 +13,8 @@ benchmark **RAGAS** de deux configurations, **quality gate** CI et déploiement 
 - RAG avancé : [`docs/ADR-003-advanced-rag.md`](docs/ADR-003-advanced-rag.md) — FAISS + BM25, fusion RRF, reformulation, reranking et contexte borné.
 - Fournisseurs de modèles interchangeables : [`docs/ADR-004-provider-profiles.md`](docs/ADR-004-provider-profiles.md) — profils YAML `evaluation/providers/` (Ollama local, serveur compatible OpenAI, OpenAI, Azure OpenAI).
 - Démonstration sur VM plutôt que Container Apps : [`docs/ADR-005-deploiement-vm.md`](docs/ADR-005-deploiement-vm.md).
+- Posture réseau (services PaaS publics, Entra ID comme périmètre, ce qu'il faudrait en production) : [`docs/ADR-006-posture-reseau.md`](docs/ADR-006-posture-reseau.md).
+- Exploitation : [`docs/RUNBOOK.md`](docs/RUNBOOK.md) (SLO, alertes, requêtes Application Insights, livraison, retour arrière, secrets) ; menaces et mesures : [`docs/THREAT-MODEL.md`](docs/THREAT-MODEL.md).
 
 ## Démarrage local
 
@@ -56,7 +58,8 @@ retrieval seul, sans modèle de génération.
 
 ### Interface web et API
 
-`eki serve` expose `POST /auth/login`, `POST /api/query`, `GET /health` et sert l'interface React
+`eki serve` expose `POST /auth/login`, `POST /api/query`, `GET /api/release` (ce qui est servi,
+authentifié), les sondes `GET /health/live` et `GET /health/ready` (sans détail interne) et sert l'interface React
 (connexion, chat) construite dans `frontend/dist` : `cd frontend && npm ci && npm run build`, puis
 ouvrir http://127.0.0.1:8000. Le rôle vient du jeton JWT vérifié côté serveur, jamais du corps de
 la requête. Dans `.env` : `EKI_ENV=dev` (comptes `it` / `rh` / `admin`, mots de passe `<rôle>-demo`)
@@ -113,7 +116,7 @@ opérationnels restent nécessaires avant la production ; ce nom de configuratio
 backend/eki/            package Python (architecture hexagonale)
   domain/               modèles §4.1/§5.3, ports, ACL, chunking, quality gate, services (ingestion, retrieval, qa)
   adapters/             llm (PydanticAI + Entra ID), embeddings (Azure, tests), index (FAISS), parsers, storage (local, Azure Blob)
-  api/                  FastAPI : /auth/login (JWT), /api/query, /health, frontend statique
+  api/                  FastAPI : /auth/login (JWT), /api/query, /api/release, sondes /health/*, frontend statique
   runtime.py            racine de composition partagée CLI/API (build_runtime, answer)
   cli.py                eki ingest | search | ask | serve | gate
 data/corpus/<scope>/    documents synthétiques par périmètre ; data/index/<version>/ snapshots FAISS + manifest

@@ -38,6 +38,7 @@ from eki.config import settings_from_yaml
 from eki.domain import eval_metrics
 from eki.domain.models import Role, Scope
 from eki.domain.services.advanced_retrieval import retrieve_context
+from eki.release import prompt_version
 from eki.runtime import answer, build_runtime
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -380,12 +381,16 @@ def main() -> None:
         "tag": args.tag,
         "mode": mode,
         "config": str(args.config),
+        "experiment": settings.experiment,
         "providers": str(args.providers) if args.providers else None,
         "index_dir": str(settings.index_dir),
         "index_version": index_version,
+        "snapshot_sha256": runtime.index.snapshot_sha256,
         "model_version": model_version,
+        "served_model": getattr(runtime.llm, "served_model", None),
         "embedding_model": settings.embedding_model,
         "prompt_style": settings.prompt_style,
+        "prompt_version": prompt_version(),
         "questions": len(golden),
         "judge_model": None if args.offline else judge_spec(settings),
         "judge_is_generator": None

@@ -324,6 +324,7 @@ def serve(
     from eki.api.app import create_app
     from eki.api.logging_config import configure_logging
     from eki.api.settings import ApiSettings
+    from eki.api.telemetry import configure_telemetry
 
     s = _settings(
         config or os.environ.get("EKI_CONFIG"),
@@ -333,13 +334,55 @@ def serve(
     try:
         _runtime(s)  # fail closed before binding the port; the app reloads it in its lifespan
         api_settings = ApiSettings(**({"frontend_dir": frontend_dir} if frontend_dir else {}))
-        application = create_app(s, api_settings=api_settings)
+        # Order matters: logging resets the eki handlers, telemetry adds its exporter to them,
+        # then the app is created so FastAPI instrumentation applies to it.
         configure_logging(api_settings.log_format)
+        if configure_telemetry():
+            typer.echo("telemetry: Application Insights export enabled")
+        application = create_app(s, api_settings=api_settings)
     except (RuntimeError, ValueError) as exc:
         typer.echo(str(exc), err=True)
         raise typer.Exit(2) from exc
     # eki.api writes its own structured access line (with trace_id): uvicorn's is redundant.
     uvicorn.run(application, host=host, port=port, workers=1, log_level="info", access_log=False)
+
+
+@app.command("release-manifest")
+def release_manifest(
+    report_file: Path = typer.Option(..., "--report", help="report_<tag>.json of the live run"),
+    index_dir: Path = typer.Option(Path("data/index/A"), "--index", help="Snapshot to release"),
+    git_sha: str = typer.Option(..., "--git-sha", help="Commit the image is built from"),
+    gate_config: Path = typer.Option(Path("evaluation/gate.yaml"), "--gate-config"),
+    baseline_file: Path | None = typer.Option(None, "--baseline"),
+) -> None:
+    """Write <index>/release.json after re-checking the gate; the image then carries it."""
+    from eki.adapters.index.faiss_index import FaissIndex, read_manifest
+    from eki.domain.gate import check_gate
+    from eki.release import RELEASE_FILE, build_release_manifest
+
+    report = json.loads(report_file.read_text(encoding="utf-8"))
+    baseline = json.loads(baseline_file.read_text(encoding="utf-8")) if baseline_file else None
+    violations = check_gate(report.get("metrics", {}), load_yaml(gate_config), baseline)
+    if violations:
+        typer.echo("refusing to write a release manifest, the gate fails:", err=True)
+        for v in violations:
+            typer.echo(f"  - {v}", err=True)
+        raise typer.Exit(1)
+    try:
+        FaissIndex.load(index_dir)  # checksums verified before they are certified
+        manifest = build_release_manifest(
+            report,
+            read_manifest(index_dir),
+            git_sha=git_sha,
+            gate_config=gate_config.as_posix(),
+            baseline=baseline_file.as_posix() if baseline_file else None,
+        )
+    except ValueError as exc:
+        typer.echo(f"refusing to write a release manifest: {exc}", err=True)
+        raise typer.Exit(1) from exc
+    out = index_dir / RELEASE_FILE
+    out.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    typer.echo(f"release {manifest['config']} @ {git_sha[:12]} -> {out}")
 
 
 @app.command()

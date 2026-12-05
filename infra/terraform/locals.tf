@@ -7,6 +7,8 @@ locals {
   openai_account_name        = "aoai-${var.project}-${local.suffix}"
   key_vault_name             = "kv-${var.project}-${local.suffix}"
   log_analytics_name         = "log-${var.project}"
+  app_insights_name          = "appi-${var.project}"
+  action_group_name          = "ag-${var.project}-ops"
   container_apps_environment = "cae-${var.project}"
   budget_name                = "budget-${var.project}"
   api_identity_name          = "id-${var.project}-api"
