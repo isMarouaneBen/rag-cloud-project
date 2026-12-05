@@ -1,5 +1,6 @@
 # Stage 1: frontend (Vite + React) -> /src/frontend/dist
-FROM node:24-alpine AS frontend
+# Base images are pinned by digest (Dependabot keeps them current, see .github/dependabot.yml).
+FROM node:24-alpine@sha256:c20202e30389495313c0525dea9595a486ff2b09dda6bdf40bf95706e2498a54 AS frontend
 WORKDIR /src/frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
@@ -7,15 +8,19 @@ COPY frontend/ ./
 RUN npm run build
 
 # Stage 2: API + CLI, index snapshot baked in, frontend served from the same process
-FROM python:3.13-slim
+FROM python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
 
 # Snapshot baked into the image; the Azure deployment passes --build-arg INDEX_DIR=data/index/A.
 ARG INDEX_DIR=data/index/current
 
 WORKDIR /app
+# Third-party dependencies from the hashed lock (any tampered or unlisted wheel fails the build),
+# then the eki package itself without dependency resolution.
+COPY backend/requirements.lock ./backend/
+RUN pip install --no-cache-dir --require-hashes -r backend/requirements.lock
 COPY backend/pyproject.toml backend/README.md ./backend/
 COPY backend/eki ./backend/eki
-RUN pip install --no-cache-dir ./backend
+RUN pip install --no-cache-dir --no-deps ./backend
 
 # Experiment configs reference ../providers/<profile>.yaml relative to the config file.
 COPY evaluation/configs ./evaluation/configs

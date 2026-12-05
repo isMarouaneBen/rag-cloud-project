@@ -1,0 +1,8 @@
+# Advisories accepted for dev + evaluation tooling only (backend/requirements-ci.lock).
+# None of these packages is in the production image: backend/requirements.lock is audited
+# with no exception. One advisory ID per line, first token; the rest is the justification.
+PYSEC-2026-3716 datasets path traversal in folder-based builders: we only call Dataset.from_list
+PYSEC-2026-2447 diskcache unsafe pickle: only reads its own local cache, never untrusted data
+PYSEC-2026-4217 fsspec ReferenceFileSystem template injection: that filesystem is never used
+PYSEC-2026-3046 ragas SSRF in multi-modal faithfulness: multi-modal metrics are not used
+PYSEC-2026-3047 ragas arbitrary file read: fix only in ragas 0.3 (breaking API); inputs are our golden set

@@ -234,7 +234,7 @@
         mode: "0640"
         content: |
           EKI_ENV=prod
-          EKI_CONFIG=evaluation/configs/{{ eki_config | default('A') }}.yaml
+          EKI_CONFIG=evaluation/configs/{{ eki_config | default('production') }}.yaml
           EKI_PROVIDERS=evaluation/providers/azure.yaml
           EKI_INDEX_DIR=/app/data/index/current
           EKI_LLM_MODEL=azure:chat

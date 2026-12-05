@@ -58,8 +58,10 @@ def test_ragas_result_aggregates_real_per_sample_scores(
             {"faithfulness": 1.0, "answer_relevancy": 0.4, "context_precision": 0.5},
         ],
     )
-    scores, status = evaluator.run_ragas(sample_rows, None)
+    scores, status, samples, judge_tokens = evaluator.run_ragas(sample_rows, None)
     assert status == "scored 2 sample(s)"
+    assert samples == 2
+    assert judge_tokens is None  # the stub result tracks no tokens
     assert scores == pytest.approx(
         {"faithfulness": 0.8, "answer_relevancy": 0.6, "context_precision": 0.75}
     )
@@ -81,7 +83,7 @@ def test_partial_judge_failure_cannot_be_averaged_away(
             },
         ],
     )
-    scores, status = evaluator.run_ragas(sample_rows, None)
+    scores, status, *_ = evaluator.run_ragas(sample_rows, None)
     assert scores is None
     assert "non-finite scores for faithfulness" in status
 
@@ -92,7 +94,7 @@ def test_incomplete_judge_results_stay_missing(monkeypatch, evaluator, sample_ro
         evaluator,
         [{"faithfulness": 1.0, "answer_relevancy": 1.0, "context_precision": 1.0}],
     )
-    scores, status = evaluator.run_ragas(sample_rows, None)
+    scores, status, *_ = evaluator.run_ragas(sample_rows, None)
     assert scores is None
     assert "one score row per sample" in status
 
@@ -111,3 +113,52 @@ def test_azure_judge_imports_and_constructs_without_model_calls(monkeypatch, eva
     assert isinstance(embeddings, LangchainEmbeddingsWrapper)
     assert llm.langchain_llm.deployment_name == "chat"
     assert embeddings.embeddings.deployment == "embeddings"
+
+
+def test_judge_tokens_are_summed_across_models(evaluator):
+    from types import SimpleNamespace
+
+    from ragas.cost import TokenUsage
+
+    single = SimpleNamespace(
+        total_tokens=lambda: TokenUsage(input_tokens=7, output_tokens=3)
+    )
+    assert evaluator.judge_token_usage(single) == (7, 3)
+    several = SimpleNamespace(
+        total_tokens=lambda: [
+            TokenUsage(input_tokens=7, output_tokens=3, model="a"),
+            TokenUsage(input_tokens=1, output_tokens=1, model="b"),
+        ]
+    )
+    assert evaluator.judge_token_usage(several) == (8, 4)
+
+
+def test_azure_judge_uses_judge_model_when_set(monkeypatch, evaluator):
+    from eki.config import Settings
+
+    monkeypatch.setenv("AZURE_OPENAI_ENDPOINT", "https://test.openai.azure.com/")
+    settings = Settings(
+        _env_file=None,
+        llm_model="azure:chat",
+        judge_model="azure:judge",
+        embedding_model="azure:embeddings",
+    )
+    llm, _ = evaluator.build_ragas_judge(settings)
+    assert llm.langchain_llm.deployment_name == "judge"
+    assert (
+        evaluator.judge_spec(Settings(_env_file=None, llm_model="azure:chat"))
+        == "azure:chat"
+    )
+
+
+def test_judge_and_embeddings_must_share_a_provider(evaluator):
+    from eki.config import Settings
+
+    settings = Settings(
+        _env_file=None,
+        llm_model="azure:chat",
+        judge_model="openai:gpt",
+        embedding_model="azure:e",
+    )
+    with pytest.raises(ValueError, match="same provider"):
+        evaluator.build_ragas_judge(settings)

@@ -4,3 +4,13 @@ llm_model: "azure:chat"              # nom du déploiement chat (gpt-4.1-mini)
 embedding_model: "azure:embeddings"  # nom du déploiement text-embedding-3-small
 llm_timeout_s: 30
 llm_max_retries: 1
+
+# Juge RAGAS : par défaut le générateur lui-même (biais d'auto-évaluation, signalé dans le rapport
+# par judge_is_generator). Pour un juge indépendant, déployer un second modèle et le nommer ici :
+# judge_model: "azure:judge"
+
+# Estimation du coût des évaluations (USD par million de tokens, tarif Global Standard).
+# Tarifs publics gpt-4.1-mini au 2026-12 : à vérifier sur la grille Azure avant chaque rapport.
+# Les embeddings (text-embedding-3-small, ~0,02 USD/M) sont négligeables et non comptés.
+pricing:
+  "azure:chat": {input: 0.40, output: 1.60}

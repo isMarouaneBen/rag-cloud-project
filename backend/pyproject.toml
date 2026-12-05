@@ -31,14 +31,16 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8,<9", "pytest-asyncio>=0.24,<2", "ruff>=0.6,<1"]
-# J7 evaluation only. The RAGAS judge needs a langchain provider wrapper at runtime
-# (langchain-ollama for local, langchain-openai for OpenAI/Azure); install the one you use.
+dev = ["pytest>=9.0.3,<10", "pytest-asyncio>=0.24,<2", "ruff>=0.6,<1"]
+# J7 evaluation only. The RAGAS judge needs a langchain provider wrapper at runtime:
+# langchain-openai (OpenAI/Azure, the release gate) is included; add langchain-ollama locally.
 # RAGAS 0.2 imports the legacy VertexAI classes at import time, even for Azure.
-# Newer community releases remove those modules; keep this compatible pair together.
+# Newer community releases remove those modules; keep this compatible set together.
+# CI and the release install the hashed lock files (requirements*.lock, see backend/README.md).
 eval = [
   "ragas==0.2.15",
   "langchain-community==0.3.31",
+  "langchain-openai==1.8.7",
   "datasets>=3,<4",
   "pandas>=2,<3",
 ]

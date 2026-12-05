@@ -30,8 +30,12 @@ eki gate evaluation/reports/metrics_ci.json --gate-config evaluation/gate-offlin
 ```
 
 La CI (`.github/workflows/ci.yml`) enchaîne lint + tests, l'évaluation hors ligne bloquée par
-`evaluation/gate-offline.yaml` (fuite ACL, latence, régression d'abstention), puis la construction
-de l'image Docker taguée par le SHA du commit. La porte de release complète (RAGAS,
+`evaluation/gate-offline.yaml` (fuite ACL, latence, régression d'abstention), les contrôles de
+sécurité (pip-audit sur les verrous hachés `backend/requirements*.lock`, npm audit, gitleaks sur tout
+l'historique, checkov sur Terraform avec les risques acceptés listés dans `.checkov.yaml`),
+`terraform fmt/validate`, puis la construction de l'image Docker taguée par le SHA du commit et son
+scan de vulnérabilités (Grype). Les actions GitHub et les images de base sont épinglées par SHA/digest
+(mises à jour par Dependabot) ; la CI tourne aussi chaque semaine. La porte de release complète (RAGAS,
 `evaluation/gate.yaml`) s'applique aux rapports Azure. L'image embarque un snapshot : le
 construire avant `docker build` (`--out data/index/current`, ou `--build-arg INDEX_DIR=data/index/A`).
 La release Azure (`.github/workflows/release.yml`, déclenchement manuel) rejoue une évaluation

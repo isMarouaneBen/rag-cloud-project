@@ -82,3 +82,23 @@ def test_gate_rejects_empty_configuration():
 
 def test_gate_rejects_nonfinite_threshold():
     assert check_gate(GOOD, {"thresholds": {"faithfulness": float("nan")}})
+
+
+def test_release_gate_blocks_over_abstention_and_thin_samples():
+    from pathlib import Path
+
+    from eki.config import load_yaml
+
+    gate = load_yaml(Path(__file__).resolve().parents[1] / "evaluation" / "gate.yaml")
+    passing = {
+        **GOOD,
+        "answer_rate": 0.9,
+        "ragas_samples": 18,
+        "unit_test_failures": 0,
+    }
+    assert check_gate(passing, gate) == []
+    # Refusing nearly every answerable question keeps citation_accuracy perfect: still blocked.
+    refusing = {**passing, "answer_rate": 0.05, "ragas_samples": 1}
+    violations = check_gate(refusing, gate)
+    assert any(v.startswith("answer_rate") for v in violations)
+    assert any(v.startswith("ragas_samples") for v in violations)

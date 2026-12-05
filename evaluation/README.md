@@ -10,7 +10,12 @@
   colonnes `id,category,question,role,expected_doc_ids,expected_scope,ground_truth,notes`
 - `run_eval.py` : exécute le golden set via la vraie chaîne QA (`eki.runtime.answer`), calcule
   RAGAS (faithfulness, answer_relevancy, context_precision) + métriques déterministes
-  (citation accuracy, fuite ACL, latence p50/p95, tokens, abstention) et écrit le rapport.
+  (citation accuracy, taux de réponse, fuite ACL, latence p50/p95, tokens, coût, abstention) et
+  écrit le rapport. `citation_accuracy` ignore les abstentions : `answer_rate` (part des questions
+  sourçables réellement répondues) empêche un système qui refuse tout de passer la porte.
+  Le juge RAGAS est `judge_model` (par défaut le générateur, signalé `judge_is_generator` : biais
+  d'auto-évaluation) ; ses tokens sont comptés et `cost_usd` vient de la table `pricing` du profil
+  fournisseur (absent si un modèle facturé n'a pas de prix, jamais un faux 0).
   Les scorers déterministes sont dans `eki.domain.eval_metrics` (purs, testés hors réseau).
 - `reports/` : artefacts `report_<tag>.json` (riche), `metrics_<tag>.json` (plat, lu par `eki gate`),
   `report_<tag>.csv` (une ligne/question)
