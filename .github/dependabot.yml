@@ -15,6 +15,14 @@ updates:
     directories: [/, /frontend]
     schedule:
       interval: weekly
+    # Python and Node must match CI (setup-python/setup-node) and the hashed locks, so a new
+    # runtime version is a deliberate change across all of them, not an automatic PR.
+    # Patch releases and digest refreshes of the same version still come through.
+    ignore:
+      - dependency-name: python
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: node
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
   - package-ecosystem: npm
     directory: /frontend
     schedule:
