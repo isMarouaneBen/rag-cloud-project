@@ -14,6 +14,12 @@ FROM python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9
 # Snapshot baked into the image; the Azure deployment passes --build-arg INDEX_DIR=data/index/A.
 ARG INDEX_DIR=data/index/current
 
+# Debian security fixes published after the pinned base image (e.g. OpenSSL), so the image
+# scan does not wait for an upstream rebuild. Upgrades only: no new packages, lists removed.
+RUN apt-get update \
+ && apt-get upgrade -y --no-install-recommends \
+ && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /app
 # Third-party dependencies from the hashed lock (any tampered or unlisted wheel fails the build),
 # then the eki package itself without dependency resolution.
