@@ -72,7 +72,7 @@ suivi comme signal de réglage, pas comme faute dans le taux.
 
 Dans l'ordre, la configuration retenue est celle qui :
 1. **ne fuit jamais** (`acl_leaks == 0`) — éliminatoire ;
-2. respecte le budget de latence (`latency_p95_ms` ≤ 30 000, `gate.yaml`) ;
+2. respecte le budget de latence (`latency_p95_ms` ≤ 15 000, `gate.yaml`, aligné sur le SLO du runbook) ;
 3. maximise les métriques **gatées** (faithfulness, answer_relevancy, citation_accuracy) ;
 4. à qualité équivalente (écarts < 0,05), minimise le taux de fautes puis le coût (tokens, latence) ;
 5. à égalité, préférer **A** (plus simple, dense) — la complexité de B doit se mériter.

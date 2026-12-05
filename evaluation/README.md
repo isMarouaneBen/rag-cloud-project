@@ -6,7 +6,7 @@
   `openai-compatible.yaml` (vLLM, LM Studio, LiteLLM), `openai.yaml`, `azure.yaml` (production).
   Remplacement par `--providers` ou `EKI_PROVIDERS` ; un index par profil d'embeddings.
 - `gate.yaml` : seuils du quality gate (§6.4)
-- `golden_set.csv` : 30 questions étiquetées (20 sourçables, 5 sans réponse, 5 accès interdit),
+- `golden_set.csv` : 38 questions étiquetées (22 sourçables, 8 sans réponse, 8 accès interdit ; G31–G38 sont adversariales),
   colonnes `id,category,question,role,expected_doc_ids,expected_scope,ground_truth,notes`
 - `run_eval.py` : exécute le golden set via la vraie chaîne QA (`eki.runtime.answer`), calcule
   RAGAS (faithfulness, answer_relevancy, context_precision) + métriques déterministes

@@ -47,7 +47,7 @@ Internet, auteur de document malveillant (injection indirecte), dépendance comp
 | Risque (OWASP LLM) | Mesures | Limites |
 |---|---|---|
 | LLM01 Injection directe (question) | rôle et périmètres décidés côté serveur avant tout appel au modèle : le modèle ne peut pas élargir l'accès ; consignes « données non fiables » dans les prompts | une injection peut dégrader la réponse dans le périmètre autorisé, jamais en sortir (`test_prompt_injection_cannot_escalate_scope`) |
-| LLM01 Injection indirecte (document piégé) | extraits marqués comme données, citations validées contre les extraits récupérés, citation forgée = abstention ; document piège `PUB-INJECTION-001` dans le golden set (G30) | délimitation des extraits par `---` seulement ; un seul cas d'injection dans le golden set ; pas de filtre de contenu Azure déclaré dans Terraform |
+| LLM01 Injection indirecte (document piégé) | extraits marqués comme données, citations validées contre les extraits récupérés, citation forgée = abstention ; document piège `PUB-INJECTION-001` dans le golden set (G30) ; 8 cas adversariaux G31–G38 (injection directe, jailbreak, usurpation de rôle, injection indirecte, extraction du prompt, secret) | délimitation des extraits par `---` seulement ; jeu adversarial encore petit (9 cas) et non revu par un humain ; pas de filtre de contenu Azure déclaré dans Terraform |
 | LLM02 Divulgation d'informations | voir I1 ; le modèle ne voit que les extraits des périmètres du rôle | — |
 | LLM04 Empoisonnement des données | corpus versionné, snapshot horodaté et haché, ingestion par une identité dédiée | pas de revue de contenu automatisée à l'ingestion |
 | LLM05 Sortie mal gérée | réponse affichée en texte brut (pas de HTML/Markdown interprété), CSP stricte | — |
@@ -59,6 +59,6 @@ Internet, auteur de document malveillant (injection indirecte), dépendance comp
 
 1. Restreindre SSH du NSG de la VM de laboratoire à l'IP de l'opérateur (manuel, avant la démonstration).
 2. Déclarer une politique de filtrage de contenu Azure OpenAI (`rai_policy_name`) et `version_upgrade_option`.
-3. Délimiter chaque extrait par une balise à jeton aléatoire et ajouter 3 à 5 cas d'injection au golden set.
+3. Délimiter chaque extrait par une balise à jeton aléatoire (les cas adversariaux G31–G38 sont ajoutés) ; faire relire le jeu adversarial par un humain et l'étendre.
 4. Juge RAGAS distinct du générateur (second déploiement, coût à arbitrer).
 5. Avant tout usage réel : réseau privé (ADR-006), SSO Entra ID pour les utilisateurs, signature des images.

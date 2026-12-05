@@ -12,7 +12,8 @@ maximums:                   # values that must not be exceeded
   unit_test_failures: 0
 
 latency:
-  p95_ms_max: 30000
+  p95_ms_max: 15000         # same as the latency SLO (docs/RUNBOOK.md §2): a release slower than
+                            # the target it is alerted on must not ship
 
 regression:                 # max allowed drop vs the baseline (configuration A)
   faithfulness: 0.05

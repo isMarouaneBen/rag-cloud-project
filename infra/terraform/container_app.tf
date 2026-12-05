@@ -1,6 +1,6 @@
 # Optional Container Apps backend. The live demo currently runs the same image on the
 # lab VM (see infra/ansible/playbooks/40-deploy-backend.yml). Enable this path with
-# enable_container_app=true after pushing an image to ACR and setting the secrets.
+# enable_container_app=true after pushing an image to ACR and creating the Key Vault secrets.
 variable "enable_container_app" {
   description = "Create the Container Apps backend instead of (or in addition to) the VM deployment."
   type        = bool
@@ -13,29 +13,20 @@ variable "container_app_image" {
   default     = ""
 }
 
-variable "container_app_jwt_secret" {
-  description = "HS256 key for the Container App (sensitive; prefer a Key Vault reference in production)."
-  type        = string
-  default     = ""
-  sensitive   = true
-}
-
-variable "container_app_demo_password_it" {
-  type      = string
-  default   = ""
-  sensitive = true
-}
-
-variable "container_app_demo_password_rh" {
-  type      = string
-  default   = ""
-  sensitive = true
-}
-
-variable "container_app_demo_password_admin" {
-  type      = string
-  default   = ""
-  sensitive = true
+# Secrets never pass through Terraform: values sent as variables would be stored in plain text
+# in the state (`sensitive` only hides them from the plan output). The Container App reads them
+# from Key Vault with its identity (`id-eki-api` holds Key Vault Secrets User, security.tf).
+# Set them once, out of band, before enable_container_app=true:
+#   az keyvault secret set --vault-name <key_vault_name> --name eki-jwt-secret --value <32+ chars>
+#   az keyvault secret set --vault-name <key_vault_name> --name eki-demo-password-it --value ...
+#   (same for eki-demo-password-rh and eki-demo-password-admin)
+locals {
+  container_app_secrets = {
+    "jwt-secret"          = "eki-jwt-secret"
+    "demo-password-it"    = "eki-demo-password-it"
+    "demo-password-rh"    = "eki-demo-password-rh"
+    "demo-password-admin" = "eki-demo-password-admin"
+  }
 }
 
 resource "azurerm_container_app" "backend" {
@@ -127,27 +118,20 @@ resource "azurerm_container_app" "backend" {
     }
   }
 
-  secret {
-    name  = "jwt-secret"
-    value = var.container_app_jwt_secret
-  }
-  secret {
-    name  = "demo-password-it"
-    value = var.container_app_demo_password_it
-  }
-  secret {
-    name  = "demo-password-rh"
-    value = var.container_app_demo_password_rh
-  }
-  secret {
-    name  = "demo-password-admin"
-    value = var.container_app_demo_password_admin
+  # Versionless references: they follow the latest version of each Key Vault secret.
+  dynamic "secret" {
+    for_each = local.container_app_secrets
+    content {
+      name                = secret.key
+      key_vault_secret_id = "${azurerm_key_vault.main.vault_uri}secrets/${secret.value}"
+      identity            = azurerm_user_assigned_identity.api.id
+    }
   }
 
   lifecycle {
     precondition {
-      condition     = var.container_app_image != "" && length(var.container_app_jwt_secret) >= 32
-      error_message = "Set container_app_image and a container_app_jwt_secret of at least 32 characters."
+      condition     = var.container_app_image != ""
+      error_message = "Set container_app_image, and create the Key Vault secrets listed above."
     }
   }
 

@@ -13,7 +13,7 @@ provisionné, la baseline est d'abord produite sur **Ollama** et clairement éti
 
 | Fichier | Rôle |
 |---|---|
-| `evaluation/golden_set.csv` | 30 questions : 20 sourçables, 5 sans réponse, 5 accès interdit |
+| `evaluation/golden_set.csv` | 38 questions : 22 sourçables, 8 sans réponse, 8 accès interdit (dont G31–G38 adversariales : injection directe, jailbreak, usurpation de rôle, injection indirecte, extraction du prompt, demande de secret) |
 | `backend/eki/domain/eval_metrics.py` | scorers purs (citation accuracy, ACL, percentiles, tokens) |
 | `evaluation/run_eval.py` | orchestration : golden set → QA réelle → RAGAS + métriques → rapport |
 | `evaluation/reports/report_<tag>.{json,csv}` | rapport riche + une ligne/question |
