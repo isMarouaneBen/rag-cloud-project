@@ -16,14 +16,33 @@
 <line x1="56" y1="70.0" x2="736" y2="70.0" stroke="#e7e7e7" stroke-width="1"/>
 <text x="46" y="74.0" fill="#666666" font-size="11" text-anchor="end" font-variant-numeric="tabular-nums">1.00</text>
 <line x1="56" y1="344" x2="736" y2="344" stroke="#c2c2c2" stroke-width="1"/>
-<text x="204.0" y="339.0" fill="#191919" font-size="11" text-anchor="middle" font-variant-numeric="tabular-nums">0.00</text>
-<text x="248.0" y="339.0" fill="#191919" font-size="11" text-anchor="middle" font-variant-numeric="tabular-nums">0.00</text>
-<text x="226.0" y="364.0" fill="#666666" font-size="11" text-anchor="middle">citation</text>
-<text x="226.0" y="378.0" fill="#666666" font-size="11" text-anchor="middle">accuracy</text>
-<path d="M523.0,344 V74.0 q0,-4.0 4.0,-4.0 h34.0 q4.0,0 4.0,4.0 V344 Z" fill="#257de0"/>
-<text x="544.0" y="65.0" fill="#191919" font-size="11" text-anchor="middle" font-variant-numeric="tabular-nums">1.00</text>
-<path d="M567.0,344 V74.0 q0,-4.0 4.0,-4.0 h34.0 q4.0,0 4.0,4.0 V344 Z" fill="#f47230"/>
-<text x="588.0" y="65.0" fill="#191919" font-size="11" text-anchor="middle" font-variant-numeric="tabular-nums">1.00</text>
-<text x="566.0" y="364.0" fill="#666666" font-size="11" text-anchor="middle">abstention</text>
-<text x="566.0" y="378.0" fill="#666666" font-size="11" text-anchor="middle">accuracy</text>
+<path d="M81.0,344 V80.5 q0,-4.0 4.0,-4.0 h34.0 q4.0,0 4.0,4.0 V344 Z" fill="#257de0"/>
+<text x="102.0" y="71.5" fill="#191919" font-size="11" text-anchor="middle" font-variant-numeric="tabular-nums">0.98</text>
+<path d="M125.0,344 V80.9 q0,-4.0 4.0,-4.0 h34.0 q4.0,0 4.0,4.0 V344 Z" fill="#f47230"/>
+<text x="146.0" y="71.9" fill="#191919" font-size="11" text-anchor="middle" font-variant-numeric="tabular-nums">0.97</text>
+<text x="124.0" y="364.0" fill="#666666" font-size="11" text-anchor="middle">faithfulness</text>
+<path d="M217.0,344 V117.0 q0,-4.0 4.0,-4.0 h34.0 q4.0,0 4.0,4.0 V344 Z" fill="#257de0"/>
+<text x="238.0" y="108.0" fill="#191919" font-size="11" text-anchor="middle" font-variant-numeric="tabular-nums">0.84</text>
+<path d="M261.0,344 V97.2 q0,-4.0 4.0,-4.0 h34.0 q4.0,0 4.0,4.0 V344 Z" fill="#f47230"/>
+<text x="282.0" y="88.2" fill="#191919" font-size="11" text-anchor="middle" font-variant-numeric="tabular-nums">0.92</text>
+<text x="260.0" y="364.0" fill="#666666" font-size="11" text-anchor="middle">answer</text>
+<text x="260.0" y="378.0" fill="#666666" font-size="11" text-anchor="middle">relevancy</text>
+<path d="M353.0,344 V80.5 q0,-4.0 4.0,-4.0 h34.0 q4.0,0 4.0,4.0 V344 Z" fill="#257de0"/>
+<text x="374.0" y="71.5" fill="#191919" font-size="11" text-anchor="middle" font-variant-numeric="tabular-nums">0.98</text>
+<path d="M397.0,344 V74.0 q0,-4.0 4.0,-4.0 h34.0 q4.0,0 4.0,4.0 V344 Z" fill="#f47230"/>
+<text x="418.0" y="65.0" fill="#191919" font-size="11" text-anchor="middle" font-variant-numeric="tabular-nums">1.00</text>
+<text x="396.0" y="364.0" fill="#666666" font-size="11" text-anchor="middle">context</text>
+<text x="396.0" y="378.0" fill="#666666" font-size="11" text-anchor="middle">precision</text>
+<path d="M489.0,344 V74.0 q0,-4.0 4.0,-4.0 h34.0 q4.0,0 4.0,4.0 V344 Z" fill="#257de0"/>
+<text x="510.0" y="65.0" fill="#191919" font-size="11" text-anchor="middle" font-variant-numeric="tabular-nums">1.00</text>
+<path d="M533.0,344 V74.0 q0,-4.0 4.0,-4.0 h34.0 q4.0,0 4.0,4.0 V344 Z" fill="#f47230"/>
+<text x="554.0" y="65.0" fill="#191919" font-size="11" text-anchor="middle" font-variant-numeric="tabular-nums">1.00</text>
+<text x="532.0" y="364.0" fill="#666666" font-size="11" text-anchor="middle">citation</text>
+<text x="532.0" y="378.0" fill="#666666" font-size="11" text-anchor="middle">accuracy</text>
+<path d="M625.0,344 V91.1 q0,-4.0 4.0,-4.0 h34.0 q4.0,0 4.0,4.0 V344 Z" fill="#257de0"/>
+<text x="646.0" y="82.1" fill="#191919" font-size="11" text-anchor="middle" font-variant-numeric="tabular-nums">0.94</text>
+<path d="M669.0,344 V91.1 q0,-4.0 4.0,-4.0 h34.0 q4.0,0 4.0,4.0 V344 Z" fill="#f47230"/>
+<text x="690.0" y="82.1" fill="#191919" font-size="11" text-anchor="middle" font-variant-numeric="tabular-nums">0.94</text>
+<text x="668.0" y="364.0" fill="#666666" font-size="11" text-anchor="middle">abstention</text>
+<text x="668.0" y="378.0" fill="#666666" font-size="11" text-anchor="middle">accuracy</text>
 </svg>

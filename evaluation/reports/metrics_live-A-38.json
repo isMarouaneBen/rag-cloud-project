@@ -1,0 +1,18 @@
+{
+  "citation_accuracy": 1.0,
+  "acl_leaks": 0,
+  "abstention_accuracy": 0.9375,
+  "answer_rate": 0.9545,
+  "latency_p50_ms": 916,
+  "latency_p95_ms": 1656,
+  "tokens_in_total": 12579,
+  "tokens_out_total": 1436,
+  "tokens_total": 14015,
+  "tokens_avg_per_query": 368.8,
+  "faithfulness": 0.9762,
+  "answer_relevancy": 0.843,
+  "context_precision": 0.9762,
+  "ragas_samples": 21,
+  "unit_test_failures": 0,
+  "cost_usd": 0.070124
+}

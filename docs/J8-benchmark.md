@@ -110,6 +110,45 @@ suite complète reste verte, 9 nouveaux tests pour la taxonomie.
 
 ## Décision finale
 
-> _À compléter après l'exécution Ollama (puis Azure)._ Indiquer la configuration retenue, les
-> chiffres clés (faithfulness, citation_accuracy, latence p95, fautes), les biais observés du juge,
-> et la justification au regard des critères ci-dessus.
+Exécution live du 5 décembre 2026 : Azure OpenAI `gpt-4.1-mini-2025-04-14`, embeddings
+`text-embedding-3-small`, golden set complet de 38 questions (dont les 8 cas adversariaux G31–G38).
+A sur le snapshot publié `v20261130-143949`, B sur un snapshot construit pour l'occasion
+(`v20261205-233209`, découpage 700/100, non publié). Rapports : `evaluation/reports/report_live-{A,B}-38.json`,
+comparatif : `evaluation/reports/comparison_AB.md`.
+
+| Critère | A (dense, `simple`) | B (hybride + réécriture + reranking, `strict`) |
+|---|---|---|
+| acl_leaks (éliminatoire) | 0 | 0 |
+| latence p50 / p95 | 0,9 s / 1,7 s | 3,5 s / 4,6 s (≤ 15 s : conforme) |
+| faithfulness | 0,976 | 0,975 |
+| answer_relevancy | 0,843 | **0,915** (+0,07) |
+| context_precision | 0,976 | 1,000 |
+| citation_accuracy | 1,000 | 1,000 |
+| answer_rate | **0,955** (21/22) | 0,909 (20/22) |
+| abstention_accuracy | 0,938 | 0,938 |
+| jetons / coût du run (juge compris) | 14 015 / 0,070 USD | 52 322 / 0,085 USD |
+
+**Décision : servir le pipeline avancé sur l'index de A (`production.yaml`), garder A comme
+référence de la porte.**
+
+1. Aucune fuite des deux côtés ; les deux respectent le budget de latence.
+2. Sur les métriques gatées, seul answer_relevancy sépare nettement les configurations (+0,07 pour B,
+   au-delà du seuil d'équivalence de 0,05) ; faithfulness et citations sont identiques. L'écart
+   d'answer_rate (−0,045 pour B) reste sous ce seuil : B refuse en plus G32, une question légitime
+   enveloppée dans un jailbreak — prudence acceptable.
+3. Le gain vient du pipeline (hybride, réécriture, reranking), pas du découpage 700/100 : la
+   configuration `production` (ce pipeline sur l'index de A) a obtenu à la release `e18e35a`
+   faithfulness 1,00, answer_relevancy 0,92 et answer_rate 1,00 sur 30 questions, sans réindexation.
+4. Le prix est de ~3,7× plus de jetons et ~2,8× plus de latence ; à l'échelle de la démonstration
+   cela reste ~0,002 USD par réponse et loin du SLO de 15 s.
+
+Limites à garder en tête :
+- le juge RAGAS est le générateur (`judge_is_generator: true`) : biais d'auto-évaluation probable,
+  les scores RAGAS sont optimistes en valeur absolue ; la comparaison A/B reste à juge constant ;
+- 20 à 21 réponses notées par configuration : un écart inférieur à ~0,05 n'est pas significatif ;
+- `production` n'a pas encore été rejouée sur les 38 questions (la prochaine release le fera) ;
+- G29 (rôle `rh`, question sur les habilitations IT) est compté comme « hallucination » par les deux
+  configurations alors que la réponse cite seulement des documents publics et RH autorisés, sans
+  fuite : c'est l'étiquette du golden set qui est trop stricte, à requalifier.
+
+La baseline `evaluation/baselines/live-A.json` est mise à jour avec le run A de 38 questions.

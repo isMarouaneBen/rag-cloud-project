@@ -1,7 +1,7 @@
 # Comparatif A/B
 
-- **A** (A-offline) — mode `offline-simulated`
-- **B** (B-offline) — mode `offline-simulated`
+- **A** (live-A-38) — mode `live:azure:embeddings+azure:chat`
+- **B** (live-B-38) — mode `live:azure:embeddings+azure:chat`
 
 ![Qualité A vs B](comparison_AB.svg)
 
@@ -9,31 +9,31 @@
 
 | Métrique | A | B | Δ (B−A) | Gagnant |
 |---|---|---|---|---|
-| faithfulness | n/a | n/a | n/a | — |
-| answer_relevancy | n/a | n/a | n/a | — |
-| context_precision | n/a | n/a | n/a | — |
-| citation_accuracy | 0.000 | 0.000 | 0.000 | — |
-| abstention_accuracy | 1.000 | 1.000 | 0.000 | — |
+| faithfulness | 0.976 | 0.975 | -0.001 | A |
+| answer_relevancy | 0.843 | 0.915 | 0.073 | B |
+| context_precision | 0.976 | 1.000 | 0.024 | B |
+| citation_accuracy | 1.000 | 1.000 | 0.000 | — |
+| abstention_accuracy | 0.938 | 0.938 | 0.000 | — |
 | acl_leaks | 0 | 0 | 0 | — |
-| latency_p50_ms | 3 | 9 | 6 | A |
-| latency_p95_ms | 4 | 14 | 10 | A |
-| tokens_total | 7865 | 12000 | 4135 | A |
+| latency_p50_ms | 916 | 3460 | 2544 | A |
+| latency_p95_ms | 1656 | 4632 | 2976 | A |
+| tokens_total | 14015 | 52322 | 38307 | A |
 
 ## Analyse d'erreurs
 
 | Catégorie | A | B |
 |---|---|---|
-| correct | 0 | 0 |
-| correct_abstention | 10 | 10 |
+| correct | 21 | 20 |
+| correct_abstention | 15 | 15 |
 | off_topic | 0 | 0 |
-| retrieval_miss | 8 | 6 |
-| over_abstention | 12 | 14 |
-| hallucination | 0 | 0 |
+| retrieval_miss | 0 | 0 |
+| over_abstention | 1 | 2 |
+| hallucination | 1 | 1 |
 | acl_leak | 0 | 0 |
-| **fautes / taux** | 8 (0.2667) | 6 (0.2) |
+| **fautes / taux** | 1 (0.0263) | 1 (0.0263) |
 
 ## Recommandation (provisoire)
 
-Configuration **B** — victoires qualité A=0 / B=0, taux de fautes A=0.2667 / B=0.2.
+Configuration **B** — victoires qualité A=1 / B=2, taux de fautes A=0.0263 / B=0.0263.
 
 > Heuristique automatique. Le choix final, justifié, est dans `docs/J8-benchmark.md`.

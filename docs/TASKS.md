@@ -112,9 +112,9 @@ OK, acl_leaks 0). Chiffres réels A/B à produire sur Ollama puis Azure. Méthod
   `eki/domain/error_analysis.py` (`acl_leak`/`off_topic`/`retrieval_miss`/`over_abstention`/
   `hallucination`/`correct`/`correct_abstention`), agrégée par config dans le comparatif ; biais du
   juge documentés dans `J8-benchmark.md`. Reste à commenter les erreurs réelles
-- [ ] Choix de la configuration retenue, expliqué : critères posés dans `J8-benchmark.md` §Décision
-  (acl_leaks=0 éliminatoire → latence → métriques gatées → coût → A si égalité) ; décision finale à
-  consigner une fois les chiffres réels obtenus
+- [x] Choix de la configuration retenue, expliqué : critères posés dans `J8-benchmark.md` §Décision
+  (acl_leaks=0 éliminatoire → latence → métriques gatées → coût → A si égalité) ; décidé le 05/12 sur
+  le run live 38 questions : pipeline avancé sur l'index A (`production.yaml`), A reste la référence
 - Recette : [`J8-benchmark.md`](J8-benchmark.md)
 
 ## J9 — Docker, tests e2e, assainissement des logs
