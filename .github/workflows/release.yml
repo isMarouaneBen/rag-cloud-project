@@ -3,6 +3,9 @@ name: Release (live eval gate -> ACR)
 # RAGOps release on Azure: published index snapshot + live smoke evaluation + full quality gate
 # (evaluation/gate.yaml, RAGAS) -> image eki-backend:<sha> pushed to ACR only if the gate is green.
 # The image is scanned before the push and handed over by digest (immutable, unlike the tag).
+# It carries data/index/current/release.json (eki release-manifest): commit, config, snapshot
+# checksum, models, prompt fingerprint and gate metrics. The API refuses to start with anything
+# else (another config, snapshot or model) and shows the record on GET /api/release.
 # Deployment stays a human step: 40-deploy-backend.yml -e eki_backend_image=<image@sha256:...>.
 #
 # Setup (once): terraform apply creates id-eki-ci + its GitHub OIDC credential. In GitHub, create
@@ -86,12 +89,25 @@ jobs:
         run: |
           sample=()
           [ "$PER_CATEGORY" != "0" ] && sample=(--per-category "$PER_CATEGORY")
-          python evaluation/run_eval.py             --config "evaluation/configs/${EVAL_CONFIG}.yaml"             --providers evaluation/providers/azure.yaml             --index data/index/A             "${sample[@]}"             --tag release
+          python evaluation/run_eval.py \
+            --config "evaluation/configs/${EVAL_CONFIG}.yaml" \
+            --providers evaluation/providers/azure.yaml \
+            --index data/index/A \
+            "${sample[@]}" \
+            --tag release
 
       - name: Release quality gate (blocks the image on any violation)
         run: |
           baseline=evaluation/baselines/live-A.json
-          eki gate evaluation/reports/metrics_release.json --gate-config evaluation/gate.yaml             $([ -f "$baseline" ] && echo "--baseline $baseline")
+          eki gate evaluation/reports/metrics_release.json --gate-config evaluation/gate.yaml \
+            $([ -f "$baseline" ] && echo "--baseline $baseline")
+
+      - name: Release manifest (baked into the image with the snapshot)
+        run: |
+          baseline=evaluation/baselines/live-A.json
+          eki release-manifest --report evaluation/reports/report_release.json \
+            --index data/index/A --git-sha "$GITHUB_SHA" --gate-config evaluation/gate.yaml \
+            $([ -f "$baseline" ] && echo "--baseline $baseline")
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
@@ -122,6 +138,13 @@ jobs:
           digest_ref=$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE")
           [[ "$digest_ref" == *@sha256:* ]] || { echo "::error::no digest after push"; exit 1; }
           echo "ref=$digest_ref" >> "$GITHUB_OUTPUT"
+          jq --arg image "$digest_ref" '. + {image: $image}' data/index/A/release.json \
+            > release-manifest.json
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-manifest-${{ github.sha }}
+          path: release-manifest.json
 
       - name: Deployment instructions
         env:
@@ -133,7 +156,7 @@ jobs:
             echo "Digest: \`$IMAGE_REF\` (deploy this one)"
             echo '```'
             echo "cd infra/ansible && ../.venv/bin/ansible-playbook playbooks/40-deploy-backend.yml \\"
-            echo "  -e eki_vm_host=<vm> -e eki_config=$EVAL_CONFIG \\"
+            echo "  -e eki_vm_host=<vm> \\"
             echo "  -e eki_backend_image=$IMAGE_REF"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"

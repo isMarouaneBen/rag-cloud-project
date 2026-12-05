@@ -108,9 +108,21 @@ Trois boucles, de la moins chère à la plus chère :
    centimes, `cost_usd` dans le rapport), applique `evaluation/gate.yaml` et ne pousse l'image que
    si la porte est verte. La porte exige au moins 10 réponses notées par RAGAS et un taux de
    réponse ≥ 0,80 sur les questions sourçables : un échantillon réduit (`per_category`) échoue.
-3. Déploiement de l'image validée (commande affichée dans le résumé du job) :
-   `ansible-playbook playbooks/40-deploy-backend.yml -e eki_vm_host=<vm> -e eki_config=production -e eki_backend_image=<acr>.azurecr.io/eki-backend:<sha>`.
+3. Déploiement de l'image validée, **par digest** (commande affichée dans le résumé du job) :
+   `ansible-playbook playbooks/40-deploy-backend.yml -e eki_vm_host=<vm> -e eki_backend_image=<acr>.azurecr.io/eki-backend@sha256:<digest>`.
+   L'image embarque `release.json` (commit, config, SHA-256 du snapshot, modèles, empreinte des
+   prompts, métriques de la porte) : le playbook en lit la config validée (un `-e eki_config`
+   différent est refusé) et l'API refuse de démarrer si la config, le snapshot ou le modèle
+   diffèrent ; le retour arrière automatique garde alors l'ancienne version. Une fois connecté,
+   `GET /api/release` montre ce qui est réellement servi.
    Sans `eki_backend_image`, le playbook reconstruit l'image sur la VM depuis `data/index/A` (chemin historique).
+
+**Durcissement :** le conteneur API tourne sans privilèges (utilisateur 10001, système de fichiers
+en lecture seule, aucune capacité Linux, `no-new-privileges`), derrière nginx (HSTS, limites de
+débit par IP sur `/auth/login` et `/api/`, corps ≤ 32 Ko) ; l'API pose elle-même CSP, `nosniff`,
+`X-Frame-Options` et `Referrer-Policy`. Le playbook active les mises à jour de sécurité
+automatiques et n'autorise SSH que par clé (pas de mot de passe ni de connexion root) ; le pare-feu
+reste le NSG Azure. Ansible accepte une clé d'hôte nouvelle une fois et refuse une clé modifiée.
 
 **Mise en place (une fois) :** `20-apply.yml` crée `id-eki-ci` (Blob Reader, OpenAI User, AcrPush) et
 son identifiant fédéré GitHub `repo:<owner>@<owner_id>/<repo>@<repo_id>:environment:azure` (`ci.tf`).

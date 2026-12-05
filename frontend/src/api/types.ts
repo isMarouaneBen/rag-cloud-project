@@ -47,13 +47,9 @@ export interface TokenResponse {
   username: string;
 }
 
+// Public readiness probe: deliberately no model, index or version detail.
 export interface HealthResponse {
   status: string;
-  index_version: string;
-  embedding_model: string;
-  llm_model: string;
-  retrieval_mode: string;
-  chunks_per_scope: Record<string, number>;
   frontend: boolean;
 }
 

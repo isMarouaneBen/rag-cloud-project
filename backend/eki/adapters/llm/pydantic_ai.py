@@ -67,6 +67,8 @@ class PydanticAILLM:
     _agent: Agent[None, str]
     last_tokens_in: int = 0
     last_tokens_out: int = 0
+    # Model name reported by the provider (e.g. gpt-4.1-mini-2025-04-14 behind azure:chat).
+    served_model: str | None = None
 
     @classmethod
     def from_spec(
@@ -96,4 +98,5 @@ class PydanticAILLM:
         usage = result.usage
         self.last_tokens_in = usage.input_tokens or 0
         self.last_tokens_out = usage.output_tokens or 0
+        self.served_model = result.response.model_name or self.served_model
         return result.output

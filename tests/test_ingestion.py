@@ -82,12 +82,55 @@ def test_rebuilding_snapshot_removes_old_scopes(built_index, embedder, tmp_path)
     assert not list(out.glob("*.faiss")) and not list(out.glob("*.jsonl"))
 
 
+def _without_checksums(out):
+    """Turn a snapshot into the pre-checksum format, to exercise the structural checks."""
+    import json
+
+    manifest = read_manifest(out)
+    manifest.pop("files"), manifest.pop("snapshot_sha256")
+    (out / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    return out
+
+
+def test_snapshot_records_checksums_and_verifies_them(built_index, tmp_path):
+    index, _ = built_index
+    out = index.save(tmp_path / "idx")
+    manifest = read_manifest(out)
+    assert set(manifest["files"]) == {
+        f"{s.value}.{ext}" for s in Scope for ext in ("faiss", "jsonl")
+    }
+    assert len(manifest["snapshot_sha256"]) == 64
+    assert FaissIndex.load(out).snapshot_sha256 == manifest["snapshot_sha256"]
+    # Same content, same identifier.
+    assert index.save(tmp_path / "again").name and (
+        read_manifest(tmp_path / "again")["snapshot_sha256"]
+        == manifest["snapshot_sha256"]
+    )
+
+
+def test_loading_snapshot_rejects_a_tampered_file(built_index, tmp_path):
+    index, _ = built_index
+    out = index.save(tmp_path / "idx")
+    with (out / "public.jsonl").open("a", encoding="utf-8") as f:
+        f.write("\n")
+    with pytest.raises(ValueError, match=r"checksum mismatch for \['public.jsonl'\]"):
+        FaissIndex.load(out)
+
+
+def test_snapshot_without_checksums_still_loads(built_index, tmp_path):
+    index, _ = built_index
+    out = _without_checksums(index.save(tmp_path / "idx"))
+    assert FaissIndex.load(out).snapshot_sha256 is None
+
+
 def test_loading_snapshot_rejects_missing_scope_file(built_index, tmp_path):
     index, _ = built_index
     out = index.save(tmp_path / "idx")
     (out / "rh.faiss").unlink()
-    with pytest.raises(RuntimeError):
+    with pytest.raises(ValueError, match="checksum mismatch"):
         FaissIndex.load(out)
+    with pytest.raises(RuntimeError):
+        FaissIndex.load(_without_checksums(out))
 
 
 def test_loading_snapshot_rejects_wrong_manifest_count(built_index, tmp_path):
@@ -112,7 +155,7 @@ def test_index_rejects_chunks_from_another_scope(built_index, embedder):
 
 def test_loading_snapshot_rejects_misclassified_chunks(built_index, tmp_path):
     index, _ = built_index
-    out = index.save(tmp_path / "idx")
+    out = _without_checksums(index.save(tmp_path / "idx"))
     path = out / "rh.jsonl"
     path.write_text(
         path.read_text(encoding="utf-8").replace('"scope":"rh"', '"scope":"public"'),

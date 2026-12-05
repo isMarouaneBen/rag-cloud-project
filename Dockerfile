@@ -41,7 +41,14 @@ ENV EKI_INDEX_DIR=/app/data/index/current \
     PYDANTIC_AI_NO_BANNER=1 \
     PYTHONUNBUFFERED=1
 
+# Unprivileged runtime user: the code, configs and snapshot stay root-owned and read-only to it.
+RUN useradd --system --uid 10001 --create-home --shell /usr/sbin/nologin eki
+USER 10001
+
 EXPOSE 8000
+# Liveness only (the process answers); readiness is /health/ready, checked by the deploy script.
+HEALTHCHECK --interval=30s --timeout=3s --start-period=60s --retries=3 \
+    CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/live', timeout=2)"]
 # EKI_JWT_SECRET (and EKI_DEMO_PASSWORD_*) must come from the environment / Key Vault.
 ENTRYPOINT ["eki"]
 CMD ["serve", "--host", "0.0.0.0", "--port", "8000"]
