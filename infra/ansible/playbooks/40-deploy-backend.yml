@@ -317,11 +317,12 @@
 
     - name: Refuse a config that differs from the gated one
       ansible.builtin.assert:
-        that: eki_config is not defined or eki_config == eki_served_config
+        that: eki_config == eki_served_config
         fail_msg: >-
           The image was gated with config '{{ eki_served_config }}', not '{{ eki_config }}'.
           Drop -e eki_config, or run release.yml again with the config you want to serve.
-      when: image_release.rc == 0
+      # fail_msg is templated even when the assert passes: skip it without -e eki_config.
+      when: image_release.rc == 0 and eki_config is defined
 
     - name: Write the non-secret runtime environment
       ansible.builtin.copy:
