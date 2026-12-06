@@ -106,7 +106,8 @@ def api_env(monkeypatch) -> str:
 
 @pytest.fixture
 def make_runtime(built_index, embedder) -> Callable:
-    """make_runtime(llm_text, hybrid=False, **settings) -> Runtime whose LLM always says llm_text."""
+    """make_runtime(llm_text, hybrid=False, index=None, **settings) -> Runtime whose LLM always
+    says llm_text, over the fixture index or the given one."""
     from eki.adapters.llm.pydantic_ai import PydanticAILLM
     from eki.config import Settings
     from eki.domain.models import RetrievalOptions, Scope
@@ -114,11 +115,14 @@ def make_runtime(built_index, embedder) -> Callable:
     from pydantic_ai.messages import ModelResponse, TextPart
     from pydantic_ai.models.function import FunctionModel
 
-    index, _ = built_index
-
     def factory(
-        llm_text: str = "[ABSTENTION]", *, hybrid: bool = False, **overrides
+        llm_text: str = "[ABSTENTION]",
+        *,
+        hybrid: bool = False,
+        index: FaissIndex | None = None,
+        **overrides,
     ) -> Runtime:
+        index = index or built_index[0]
         settings = Settings(
             _env_file=None,
             embedding_model="fake:test",

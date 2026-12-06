@@ -120,7 +120,9 @@ OK, acl_leaks 0). Chiffres réels A/B à produire sur Ollama puis Azure. Méthod
 ## J9 — Docker, tests e2e, assainissement des logs
 
 - [~] Image backend avec snapshot d'index ; `docker compose` complet — le job CI `docker` construit l'image avec un snapshot simulé dans `data/index/current`
-- [ ] ≥ 3 parcours d'intégration (login→query, admin→reindex, CI→deploy)
+- [x] ≥ 3 parcours d'intégration (login→query, admin→reindex, CI→deploy) — 4 parcours Playwright
+  (`tests/e2e`, captures horodatées dans `docs/evidence/e2e/`) ; CI→deploy prouvé par la release et
+  le déploiement Ansible par digest du 06/12
 - [x] Logs JSON structurés sans contenu de requête (`eki/api/logging_config.py`, une ligne d'accès par requête avec `trace_id`) ; timeouts ; limite de requêtes/minute par utilisateur sur `/api/query` (`EKI_API_RATE_LIMIT_PER_MINUTE`, 429 + `Retry-After`) — `tests/test_api_observability.py`
 
 ## J10 — Workflow CI/CD, quality gate, versioning — **gel des fonctionnalités**
@@ -146,7 +148,9 @@ OK, acl_leaks 0). Chiffres réels A/B à produire sur Ollama puis Azure. Méthod
 ## J13 — Recette, sécurité, quotas, charge légère
 
 - [ ] Matrice de tests §11.1 complète ; PV de recette ; captures horodatées
-- [ ] Vérification « aucun secret dans Git » ; test de charge léger
+- [~] Vérification « aucun secret dans Git » (gitleaks sur tout l'historique à chaque push ; capture à
+  joindre) ; [x] test de charge léger — Locust, 4 utilisateurs, 2 min, 0 échec, p95 ≈ 5 s
+  (`docs/evidence/load/`)
 
 ## J14 — Rapport final, README, vidéo, nettoyage
 

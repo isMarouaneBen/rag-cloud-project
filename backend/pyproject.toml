@@ -35,6 +35,9 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=9.0.3,<10", "pytest-asyncio>=0.24,<2", "ruff>=0.6,<1"]
+# Browser journeys (tests/e2e, then `playwright install chromium`) and the load test
+# (tests/load/locustfile.py). Not in the CI lock: the e2e tests skip when Playwright is absent.
+e2e = ["pytest-playwright>=0.7,<1", "locust>=2.32,<3"]
 # J7 evaluation only. The RAGAS judge needs a langchain provider wrapper at runtime:
 # langchain-openai (OpenAI/Azure, the release gate) is included; add langchain-ollama locally.
 # RAGAS 0.2 imports the legacy VertexAI classes at import time, even for Azure.
