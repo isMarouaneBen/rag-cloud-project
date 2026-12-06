@@ -115,6 +115,36 @@ variable "openai_embedding_capacity" {
   default     = 120
 }
 
+variable "openai_judge_enabled" {
+  description = "Deploy a separate chat model used only as the RAGAS judge. Check its quota first (00-bootstrap does when Ansible enables it)."
+  type        = bool
+  default     = false
+}
+
+variable "openai_judge_model" {
+  description = "RAGAS judge model. It must differ from openai_chat_model, otherwise the generator still grades itself."
+  type        = string
+  default     = "gpt-4.1"
+}
+
+variable "openai_judge_version" {
+  description = "RAGAS judge model version."
+  type        = string
+  default     = "2025-04-14"
+}
+
+variable "openai_judge_sku" {
+  description = "RAGAS judge deployment SKU."
+  type        = string
+  default     = "GlobalStandard"
+}
+
+variable "openai_judge_capacity" {
+  description = "RAGAS judge capacity in thousands of tokens per minute. A 38-question run sends about 115k input tokens in bursts."
+  type        = number
+  default     = 30
+}
+
 variable "log_retention_days" {
   description = "Log Analytics retention in days."
   type        = number

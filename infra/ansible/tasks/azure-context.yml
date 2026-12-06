@@ -32,4 +32,5 @@
       TF_VAR_budget_contact_emails: "{{ [azure_context.user] | to_json }}"
       TF_VAR_budget_start_date: "{{ budget_start_date }}"
       TF_VAR_budget_end_date: "{{ budget_end_date }}"
+      TF_VAR_openai_judge_enabled: "{{ openai_judge_enabled | bool | string | lower }}"
       TF_VAR_operator_object_id: "{{ azure_operator.stdout | trim if azure_operator.rc | default(1) == 0 else '' }}"

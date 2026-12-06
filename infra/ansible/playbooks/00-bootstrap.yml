@@ -73,6 +73,25 @@
           Azure OpenAI quota is available in {{ location }}:
           chat={{ chat_quota.stdout | trim }}k TPM, embeddings={{ embedding_quota.stdout | trim }}k TPM.
 
+    - name: Read RAGAS judge quota in the target region
+      ansible.builtin.command:
+        cmd: >-
+          az cognitiveservices usage list --location {{ location }}
+          --query "[?name.value=='{{ openai_judge_quota_name }}'].limit | [0]" -o tsv
+      register: judge_quota
+      changed_when: false
+      when: openai_judge_enabled | bool
+
+    - name: Refuse to plan a judge deployment without quota
+      ansible.builtin.assert:
+        that:
+          - (judge_quota.stdout | trim | float(0)) > 0
+        fail_msg: >-
+          No quota for the RAGAS judge in {{ location }} ({{ openai_judge_quota_name }}).
+          Pick another judge model or keep openai_judge_enabled false.
+        success_msg: "RAGAS judge quota: {{ judge_quota.stdout | trim }}k TPM ({{ openai_judge_quota_name }})"
+      when: openai_judge_enabled | bool
+
     - name: Save the Azure context (no secrets)
       ansible.builtin.copy:
         dest: "{{ generated_dir }}/azure-context.json"

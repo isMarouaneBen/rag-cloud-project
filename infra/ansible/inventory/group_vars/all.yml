@@ -42,6 +42,13 @@ openai_chat_sku: GlobalStandard
 openai_chat_capacity: 50
 openai_chat_quota_name: OpenAI.GlobalStandard.gpt4.1-mini
 
+# Independent RAGAS judge (evaluation only). Off until its quota is confirmed:
+# 00-bootstrap then checks it, and Terraform creates the "judge" deployment.
+# Quota verified 2026-12-06 in germanywestcentral: 1000k TPM, none used. Check with
+#   az cognitiveservices usage list -l germanywestcentral -o table
+openai_judge_enabled: true
+openai_judge_quota_name: OpenAI.GlobalStandard.gpt4.1
+
 openai_embedding_model: text-embedding-3-small
 openai_embedding_version: "1"
 openai_embedding_sku: GlobalStandard

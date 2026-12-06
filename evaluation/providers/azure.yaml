@@ -6,11 +6,14 @@ llm_timeout_s: 30
 llm_max_retries: 1
 
 # Juge RAGAS : par défaut le générateur lui-même (biais d'auto-évaluation, signalé dans le rapport
-# par judge_is_generator). Pour un juge indépendant, déployer un second modèle et le nommer ici :
-# judge_model: "azure:judge"
+# par judge_is_generator). Juge indépendant : déploiement "judge" (gpt-4.1), créé par Terraform quand
+# openai_judge_enabled vaut true (infra/ansible/inventory/group_vars/all.yml), appliqué le 2026-12-06.
+# Le retirer de Terraform exige de commenter d'abord cette ligne, sinon chaque run live échoue :
+judge_model: "azure:judge"
 
 # Estimation du coût des évaluations (USD par million de tokens, tarif Global Standard).
 # Tarifs publics gpt-4.1-mini au 2026-12 : à vérifier sur la grille Azure avant chaque rapport.
 # Les embeddings (text-embedding-3-small, ~0,02 USD/M) sont négligeables et non comptés.
 pricing:
   "azure:chat": {input: 0.40, output: 1.60}
+  "azure:judge": {input: 2.00, output: 8.00}   # gpt-4.1 : ~0,31 USD par run de 38 questions
