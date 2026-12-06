@@ -10,6 +10,8 @@ thresholds:                 # minimum values (mean over the sourceable questions
 maximums:                   # values that must not be exceeded
   acl_leaks: 0              # 0 leak on the forbidden-access cases
   unit_test_failures: 0
+  ragas_judge_failures: 2   # answers the judge could not score (e.g. Azure content filter on the
+                            # injection fixture): excluded from the means, so capped here
 
 latency:
   p95_ms_max: 15000         # same as the latency SLO (docs/RUNBOOK.md §2): a release slower than

@@ -153,8 +153,11 @@ def test_build_metrics_reports_samples_and_omits_unknown_cost():
     rows = [_row(expected_doc_ids=["IT-001"], cited_doc_ids=["IT-001"])]
     ragas = {"faithfulness": 0.9, "answer_relevancy": 0.8, "context_precision": 0.7}
     usage = [eval_metrics.TokenUsage("azure:chat", 10, 5)]
-    m = eval_metrics.build_metrics(rows, ragas, ragas_samples=1, usage=usage)
+    m = eval_metrics.build_metrics(
+        rows, ragas, ragas_samples=1, ragas_judge_failures=2, usage=usage
+    )
     assert m["ragas_samples"] == 1
+    assert m["ragas_judge_failures"] == 2
     assert "cost_usd" not in m
     priced = eval_metrics.build_metrics(
         rows, usage=usage, prices={"azure:chat": {"input": 1e6, "output": 0}}

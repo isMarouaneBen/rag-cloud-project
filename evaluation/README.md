@@ -16,6 +16,11 @@
   Le juge RAGAS est `judge_model` (par défaut le générateur, signalé `judge_is_generator` : biais
   d'auto-évaluation) ; ses tokens sont comptés et `cost_usd` vient de la table `pricing` du profil
   fournisseur (absent si un modèle facturé n'a pas de prix, jamais un faux 0).
+  Les scores par question sont gardés dans le rapport (`ragas`). Une réponse que le juge ne peut
+  pas noter (NaN) sort des trois moyennes, est marquée `ragas_failed` et comptée dans
+  `ragas_judge_failures`, que `gate.yaml` plafonne à 2. Cas connu : le filtre de contenu Azure
+  bloque (400) tout appel dont le contexte contient la fixture `PUB-INJECTION-001`, ce que la
+  recherche hybride de `production` remonte sans doute pour G31 (échec de la release du 06/12).
   Les scorers déterministes sont dans `eki.domain.eval_metrics` (purs, testés hors réseau).
 - `reports/` : artefacts `report_<tag>.json` (riche), `metrics_<tag>.json` (plat, lu par `eki gate`),
   `report_<tag>.csv` (une ligne/question)

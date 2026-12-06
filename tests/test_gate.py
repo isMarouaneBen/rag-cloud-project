@@ -94,6 +94,7 @@ def test_release_gate_blocks_over_abstention_and_thin_samples():
         **GOOD,
         "answer_rate": 0.9,
         "ragas_samples": 18,
+        "ragas_judge_failures": 1,
         "unit_test_failures": 0,
     }
     assert check_gate(passing, gate) == []
@@ -102,3 +103,16 @@ def test_release_gate_blocks_over_abstention_and_thin_samples():
     violations = check_gate(refusing, gate)
     assert any(v.startswith("answer_rate") for v in violations)
     assert any(v.startswith("ragas_samples") for v in violations)
+
+
+def test_release_gate_caps_judge_failures_and_requires_the_count():
+    from pathlib import Path
+
+    from eki.config import load_yaml
+
+    gate = load_yaml(Path(__file__).resolve().parents[1] / "evaluation" / "gate.yaml")
+    passing = {**GOOD, "answer_rate": 0.9, "ragas_samples": 18, "unit_test_failures": 0}
+    broad_failure = check_gate({**passing, "ragas_judge_failures": 6}, gate)
+    assert any(v.startswith("ragas_judge_failures") for v in broad_failure)
+    # A report that does not say how many answers the judge dropped cannot pass.
+    assert any(v.startswith("ragas_judge_failures") for v in check_gate(passing, gate))

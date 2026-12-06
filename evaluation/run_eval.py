@@ -55,6 +55,7 @@ class RagasRun(NamedTuple):
     judge_tokens: tuple[int, int] | None = (
         None  # (input, output); None when not reported
     )
+    failures: int = 0  # answers the judge could not score (excluded from the means)
 
 
 def judge_spec(settings) -> str:
@@ -246,30 +247,36 @@ def run_ragas(rows: list[dict], settings) -> RagasRun:
             token_usage_parser=get_token_usage_for_openai,
         )
         # RAGAS 0.2 returns per-sample score dictionaries, not a Mapping of means.
-        # Reject incomplete/non-finite scores instead of averaging away judge failures.
         if len(result.scores) != len(samples):
             raise ValueError("RAGAS did not return one score row per sample")
-        out = {}
-        for key in RAGAS_KEYS:
-            values = [float(row[key]) for row in result.scores]
-            if not all(math.isfinite(value) for value in values):
-                raise ValueError(f"RAGAS returned non-finite scores for {key}")
-            out[key] = sum(values) / len(values)
-        # Keep each question's scores in its report row: compare.py pairs them across configs
-        # to put a confidence interval on a difference instead of comparing two means.
-        scored = [
+        # A judge call can fail for one answer (NaN): Azure's content filter rightly blocks a
+        # prompt that carries the injection fixture, for instance. That answer is left out of
+        # all three means (they stay computed on the same questions), marked in its row and
+        # counted: the release gate caps ragas_judge_failures and requires ragas_samples, so a
+        # judge that fails broadly still blocks the release.
+        judged = [
             r
             for r in rows
             if r["category"] == "sourceable" and not r["abstained"] and r["contexts"]
         ]
-        for row, score in zip(scored, result.scores, strict=True):
-            row["ragas"] = {key: float(score[key]) for key in RAGAS_KEYS}
-        return RagasRun(
-            out,
-            f"scored {len(samples)} sample(s)",
-            len(samples),
-            judge_token_usage(result),
-        )
+        kept, failed = [], []
+        for row, score in zip(judged, result.scores, strict=True):
+            values = {key: float(score[key]) for key in RAGAS_KEYS}
+            if all(math.isfinite(v) for v in values.values()):
+                row["ragas"] = values
+                kept.append(values)
+            else:
+                row["ragas_failed"] = sorted(
+                    k for k, v in values.items() if not math.isfinite(v)
+                )
+                failed.append(row.get("id", "?"))
+        if not kept:
+            raise ValueError("the judge returned no finite score")
+        out = {key: sum(v[key] for v in kept) / len(kept) for key in RAGAS_KEYS}
+        status = f"scored {len(kept)} sample(s)"
+        if failed:
+            status += f"; judge failed on {len(failed)}: {', '.join(failed)}"
+        return RagasRun(out, status, len(kept), judge_token_usage(result), len(failed))
     except Exception as exc:  # noqa: BLE001 - degrade without aborting the deterministic report
         return RagasRun(None, f"skipped: {type(exc).__name__}: {exc}")
 
@@ -400,6 +407,7 @@ def main() -> None:
         ragas.scores,
         unit_failures,
         ragas_samples=ragas.samples if ragas.scores else None,
+        ragas_judge_failures=ragas.failures if ragas.scores else None,
         usage=usage,
         prices={spec: price.model_dump() for spec, price in settings.pricing.items()},
     )

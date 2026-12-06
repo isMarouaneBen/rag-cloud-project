@@ -20,6 +20,7 @@ GOOD_METRICS = {
     "citation_accuracy": 0.95,
     "answer_rate": 0.9,
     "ragas_samples": 18,
+    "ragas_judge_failures": 0,
     "acl_leaks": 0,
     "unit_test_failures": 0,
     "latency_p95_ms": 2000,

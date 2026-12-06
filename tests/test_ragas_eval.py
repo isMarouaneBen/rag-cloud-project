@@ -58,7 +58,10 @@ def test_ragas_result_aggregates_real_per_sample_scores(
             {"faithfulness": 1.0, "answer_relevancy": 0.4, "context_precision": 0.5},
         ],
     )
-    scores, status, samples, judge_tokens = evaluator.run_ragas(sample_rows, None)
+    scores, status, samples, judge_tokens, failures = evaluator.run_ragas(
+        sample_rows, None
+    )
+    assert failures == 0
     assert status == "scored 2 sample(s)"
     assert samples == 2
     assert judge_tokens is None  # the stub result tracks no tokens
@@ -88,24 +91,45 @@ def test_per_question_scores_are_kept_in_the_rows(monkeypatch, evaluator, sample
 
 
 @pytest.mark.parametrize("bad_value", [float("nan"), float("inf")])
-def test_partial_judge_failure_cannot_be_averaged_away(
+def test_a_judge_failure_is_excluded_and_counted_not_averaged(
     monkeypatch, evaluator, sample_rows, bad_value
 ):
+    sample_rows[0]["id"], sample_rows[1]["id"] = "G01", "G31"
     mock_judge_result(
         monkeypatch,
         evaluator,
         [
-            {"faithfulness": 1.0, "answer_relevancy": 1.0, "context_precision": 1.0},
+            {"faithfulness": 0.8, "answer_relevancy": 0.6, "context_precision": 1.0},
             {
-                "faithfulness": bad_value,
-                "answer_relevancy": 1.0,
-                "context_precision": 1.0,
+                "faithfulness": 0.0,
+                "answer_relevancy": 0.0,
+                "context_precision": bad_value,
             },
         ],
     )
-    scores, status, *_ = evaluator.run_ragas(sample_rows, None)
-    assert scores is None
-    assert "non-finite scores for faithfulness" in status
+    run = evaluator.run_ragas(sample_rows, None)
+    # The failed answer leaves all three means, not only the metric that failed.
+    assert run.scores == pytest.approx(
+        {"faithfulness": 0.8, "answer_relevancy": 0.6, "context_precision": 1.0}
+    )
+    assert (run.samples, run.failures) == (1, 1)
+    assert run.status == "scored 1 sample(s); judge failed on 1: G31"
+    assert sample_rows[1]["ragas_failed"] == ["context_precision"]
+    assert "ragas" not in sample_rows[1]
+
+
+def test_a_judge_that_scores_nothing_leaves_ragas_missing(
+    monkeypatch, evaluator, sample_rows
+):
+    nan = float("nan")
+    mock_judge_result(
+        monkeypatch,
+        evaluator,
+        [{"faithfulness": nan, "answer_relevancy": 1.0, "context_precision": 1.0}] * 2,
+    )
+    run = evaluator.run_ragas(sample_rows, None)
+    assert run.scores is None
+    assert "no finite score" in run.status
 
 
 def test_incomplete_judge_results_stay_missing(monkeypatch, evaluator, sample_rows):

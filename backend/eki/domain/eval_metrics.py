@@ -184,6 +184,7 @@ def build_metrics(
     unit_test_failures: int | None = None,
     *,
     ragas_samples: int | None = None,
+    ragas_judge_failures: int | None = None,
     usage: Sequence[TokenUsage] = (),
     prices: Mapping[str, Mapping[str, float]] | None = None,
 ) -> dict[str, float]:
@@ -193,7 +194,8 @@ def build_metrics(
     (faithfulness, answer_relevancy, context_precision) and ``unit_test_failures`` are included
     only when provided, so an offline/skipped run is honestly reported as missing those metrics
     rather than as a passing 0.0. The same rule holds for ``ragas_samples`` (number of answers
-    the judge scored) and ``cost_usd`` (absent when a billed model has no price).
+    the judge scored), ``ragas_judge_failures`` (answers it could not score, left out of the
+    means) and ``cost_usd`` (absent when a billed model has no price).
     ``usage`` lists every model's tokens, the judge included, for the cost estimate.
     """
     metrics: dict[str, float] = {
@@ -210,6 +212,8 @@ def build_metrics(
                 metrics[key] = round(float(ragas_scores[key]), 4)
         if ragas_samples is not None:
             metrics["ragas_samples"] = int(ragas_samples)
+        if ragas_judge_failures is not None:
+            metrics["ragas_judge_failures"] = int(ragas_judge_failures)
     if unit_test_failures is not None:
         metrics["unit_test_failures"] = int(unit_test_failures)
     cost = estimate_cost_usd(usage, prices or {})
