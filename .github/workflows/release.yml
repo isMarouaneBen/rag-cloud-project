@@ -29,7 +29,7 @@ on:
         options: [A, production]
         default: production
       per_category:
-        description: "Golden-set questions per category (0 = all 30; the gate needs >= 10 RAGAS samples)"
+        description: "Golden-set questions per category (0 = the whole golden set, 38; the gate needs >= 10 RAGAS samples)"
         default: "0"
 
 permissions:
