@@ -46,3 +46,27 @@ resource "azurerm_cognitive_deployment" "embeddings" {
     capacity = var.openai_embedding_capacity
   }
 }
+
+# Independent RAGAS judge (evaluation only, never called by the API). Without it
+# the generator grades its own answers (judge_is_generator in the reports).
+# Off by default: its quota has not been verified on this subscription, and an
+# apply must not fail on a missing quota. Enable with openai_judge_enabled.
+resource "azurerm_cognitive_deployment" "judge" {
+  count                = var.openai_judge_enabled ? 1 : 0
+  name                 = "judge"
+  cognitive_account_id = azurerm_cognitive_account.openai.id
+
+  model {
+    format  = "OpenAI"
+    name    = var.openai_judge_model
+    version = var.openai_judge_version
+  }
+
+  sku {
+    name     = var.openai_judge_sku
+    capacity = var.openai_judge_capacity
+  }
+
+  # The account applies one deployment change at a time.
+  depends_on = [azurerm_cognitive_deployment.embeddings]
+}

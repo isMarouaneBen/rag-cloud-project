@@ -56,6 +56,11 @@ output "openai_embedding_deployment" {
   value = azurerm_cognitive_deployment.embeddings.name
 }
 
+output "openai_judge_deployment" {
+  description = "RAGAS judge deployment name, null when openai_judge_enabled is false."
+  value       = one(azurerm_cognitive_deployment.judge[*].name)
+}
+
 output "container_apps_environment_name" {
   value = azurerm_container_app_environment.main.name
 }
