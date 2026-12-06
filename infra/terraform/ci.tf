@@ -75,6 +75,26 @@ resource "azurerm_role_assignment" "ci_acr_push" {
   principal_type       = "ServicePrincipal"
 }
 
+# Each release evaluation becomes an eval_run event in Application Insights (eki publish-eval).
+# Ingestion is Entra ID only: without this data role the upload is refused.
+resource "azurerm_role_assignment" "ci_app_insights_publisher" {
+  count                = local.enable_ci_identity && var.enable_app_insights ? 1 : 0
+  scope                = azurerm_application_insights.main[0].id
+  role_definition_name = "Monitoring Metrics Publisher"
+  principal_id         = azurerm_user_assigned_identity.ci[0].principal_id
+  principal_type       = "ServicePrincipal"
+}
+
+# Manual backfill of earlier reports (eki publish-eval --source backfill). Owner rights do not
+# include this data action.
+resource "azurerm_role_assignment" "operator_app_insights_publisher" {
+  count                = var.enable_app_insights && var.operator_object_id != null && var.operator_object_id != "" ? 1 : 0
+  scope                = azurerm_application_insights.main[0].id
+  role_definition_name = "Monitoring Metrics Publisher"
+  principal_id         = var.operator_object_id
+  principal_type       = "User"
+}
+
 # The operator deploys gated images from ACR (40-deploy-backend.yml, eki_backend_image).
 resource "azurerm_role_assignment" "operator_acr_pull" {
   count                = var.operator_object_id != null && var.operator_object_id != "" ? 1 : 0

@@ -73,6 +73,10 @@ Déroulé :
 4. `eki pull-index --version <...> --out data/index/A` (snapshot vérifié, copie atomique) ;
 5. évaluation live : `run_eval.py --config ... --providers evaluation/providers/azure.yaml --index data/index/A --tag release` ;
 6. `eki gate evaluation/reports/metrics_release.json --gate-config evaluation/gate.yaml --baseline evaluation/baselines/live-A.json` ;
+   puis, porte verte ou rouge, `eki publish-eval` envoie un évènement `eval_run` (métriques agrégées et
+   verdict, sans texte de question) à Application Insights après une nouvelle authentification OIDC.
+   L'étape ne bloque jamais la release et ne publie rien sans la variable
+   `APPLICATIONINSIGHTS_CONNECTION_STRING` (requêtes dans `docs/RUNBOOK.md` §3) ;
 7. `eki release-manifest` : écrit `release.json` dans le snapshot (commit, config, profil, empreinte
    du snapshot, modèles, empreinte des prompts, métriques de la porte) ;
 8. build `eki-backend:<sha12>` avec `--build-arg INDEX_DIR=data/index/A`, puis scan Grype avant le push ;

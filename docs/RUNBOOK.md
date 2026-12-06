@@ -83,6 +83,40 @@ union requests, traces, exceptions
 | where (itemType == "request" and toint(resultCode) >= 500) or severityLevel >= 3
 | project timestamp, itemType, name, resultCode, message, type,
           trace_id = tostring(customDimensions.trace_id)
+
+// Qualité mesurée à chaque release (évènements eval_run, `eki publish-eval`)
+traces
+| where message == "eval_run"
+| extend d = customDimensions
+| project evaluated = todatetime(d.checked_at_utc), experiment = tostring(d.experiment),
+          commit = substring(tostring(d.git_sha), 0, 12), source = tostring(d.source),
+          faithfulness = todouble(d.faithfulness), answer_relevancy = todouble(d.answer_relevancy),
+          answer_rate = todouble(d.answer_rate), acl_leaks = toint(d.acl_leaks),
+          p95_s = todouble(d.latency_p95_ms) / 1000, cost_usd = todouble(d.cost_usd),
+          gate_passed = tostring(d.gate_passed) =~ "true", violations = tostring(d.gate_violations)
+| order by evaluated desc
+
+// Même source en courbes, une valeur par évaluation
+traces
+| where message == "eval_run"
+| extend d = customDimensions
+| project evaluated = todatetime(d.checked_at_utc), faithfulness = todouble(d.faithfulness),
+          answer_relevancy = todouble(d.answer_relevancy), answer_rate = todouble(d.answer_rate)
+| render timechart
+```
+
+Chaque release évaluée envoie un évènement `eval_run`, porte verte ou rouge : configuration, commit,
+snapshot, modèles, empreinte des prompts, métriques agrégées et verdict de la porte. Aucune ligne
+par question n'en fait partie (pas de texte de question). L'heure de référence est
+`checked_at_utc`, l'heure de l'évaluation, et non celle de l'envoi. Prérequis : la variable
+`APPLICATIONINSIGHTS_CONNECTION_STRING` de l'environnement GitHub `azure` ; sans elle, l'étape ne
+publie rien. Pour charger un rapport antérieur depuis un poste opérateur (`az login`, rôle
+`Monitoring Metrics Publisher` attribué par Terraform) :
+
+```bash
+export APPLICATIONINSIGHTS_CONNECTION_STRING="$(terraform -chdir=infra/terraform output -raw app_insights_connection_string)"
+eki publish-eval evaluation/reports/report_live-A-38.json --source backfill
+eki publish-eval evaluation/reports/report_live-B-38.json --source backfill
 ```
 
 Le `trace_id` est aussi renvoyé à l'utilisateur (en-tête `X-Trace-Id`, champ `trace_id`) : c'est

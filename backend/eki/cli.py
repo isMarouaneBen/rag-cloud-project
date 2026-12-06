@@ -405,5 +405,33 @@ def gate(
     typer.echo("Quality gate passed")
 
 
+@app.command("publish-eval")
+def publish_eval(
+    report_file: Path = typer.Argument(..., help="report_<tag>.json of a live run"),
+    git_sha: str = typer.Option("", "--git-sha", help="Commit that was evaluated"),
+    gate_config: Path = typer.Option(Path("evaluation/gate.yaml"), "--gate-config"),
+    baseline_file: Path | None = typer.Option(None, "--baseline"),
+    source: str = typer.Option("release", "--source", help="release, backfill or manual"),
+) -> None:
+    """Send an evaluation report's aggregates and gate verdict to Application Insights."""
+    from eki.api.telemetry import CONNECTION_STRING_ENV
+    from eki.domain.gate import check_gate
+    from eki.eval_telemetry import eval_event, publish_event
+
+    connection_string = os.environ.get(CONNECTION_STRING_ENV, "").strip()
+    if not connection_string:
+        typer.echo(f"{CONNECTION_STRING_ENV} is not set: nothing published")
+        return
+    report = json.loads(report_file.read_text(encoding="utf-8"))
+    baseline = json.loads(baseline_file.read_text(encoding="utf-8")) if baseline_file else None
+    violations = check_gate(report.get("metrics", {}), load_yaml(gate_config), baseline)
+    event = eval_event(report, violations=violations, git_sha=git_sha, source=source)
+    if not publish_event(event, connection_string):
+        typer.echo("Application Insights rejected the eval_run event", err=True)
+        raise typer.Exit(1)
+    verdict = "green" if not violations else f"red ({len(violations)} violation(s))"
+    typer.echo(f"eval_run {event.get('experiment', '?')} @ {git_sha[:12] or '-'}: gate {verdict}")
+
+
 if __name__ == "__main__":
     app()
