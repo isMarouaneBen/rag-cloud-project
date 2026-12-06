@@ -12,11 +12,18 @@ next to them:
 
 The recommendation is a transparent heuristic over the gate-relevant metrics; the final choice of
 configuration is the human deliverable (see docs/J8-benchmark.md). No network, no plotting library.
+
+Differences are also tested question by question (both runs use the same golden set): a 95 %
+paired bootstrap interval on each RAGAS metric, over the questions both configurations answered,
+and an exact McNemar test on answered/abstained for the sourceable questions. A difference whose
+interval contains 0 is not established by the run, whatever its size.
 """
 
 import argparse
 import csv
 import json
+import math
+import random
 from pathlib import Path
 
 from eki.domain import error_analysis
@@ -39,6 +46,68 @@ SERIES_COLORS = {
     "A": "#257de0",
     "B": "#f47230",
 }  # validated categorical slots 1 & 2 (light mode)
+
+
+RAGAS_METRICS = ("faithfulness", "answer_relevancy", "context_precision")
+BOOTSTRAP_RESAMPLES = 10_000
+
+
+def paired_ragas_delta(
+    rows_a: list[dict],
+    rows_b: list[dict],
+    metric: str,
+    *,
+    resamples: int = BOOTSTRAP_RESAMPLES,
+    seed: int = 0,
+) -> dict:
+    """Mean B-A difference of one RAGAS metric over the questions both runs scored, with a
+    seeded 95 % percentile bootstrap interval. ``n`` is 0 when the reports carry no per-question
+    scores (runs made before run_eval.py kept them)."""
+    a = {r["id"]: r["ragas"][metric] for r in rows_a if r.get("ragas")}
+    b = {r["id"]: r["ragas"][metric] for r in rows_b if r.get("ragas")}
+    diffs = [b[q] - a[q] for q in sorted(a.keys() & b.keys())]
+    if not diffs:
+        return {
+            "metric": metric,
+            "n": 0,
+            "delta": None,
+            "ci_low": None,
+            "ci_high": None,
+        }
+    rng = random.Random(seed)
+    n = len(diffs)
+    means = sorted(sum(rng.choices(diffs, k=n)) / n for _ in range(resamples))
+    return {
+        "metric": metric,
+        "n": n,
+        "delta": sum(diffs) / n,
+        "ci_low": means[int(0.025 * (resamples - 1))],
+        "ci_high": means[int(0.975 * (resamples - 1))],
+    }
+
+
+def mcnemar_answered(rows_a: list[dict], rows_b: list[dict]) -> dict:
+    """Exact two-sided McNemar test on answered vs abstained, sourceable questions only.
+
+    ``a_only``: answered by A, abstained by B; ``b_only``: the reverse. Only these discordant
+    questions carry information about which configuration answers more often."""
+    b_by_id = {r["id"]: r for r in rows_b}
+    a_only = b_only = 0
+    for ra in rows_a:
+        rb = b_by_id.get(ra["id"])
+        if ra.get("category") != "sourceable" or rb is None:
+            continue
+        if not ra.get("abstained") and rb.get("abstained"):
+            a_only += 1
+        elif ra.get("abstained") and not rb.get("abstained"):
+            b_only += 1
+    n = a_only + b_only
+    tail = (
+        sum(math.comb(n, k) for k in range(min(a_only, b_only) + 1)) / 2**n
+        if n
+        else 1.0
+    )
+    return {"a_only": a_only, "b_only": b_only, "p_value": min(1.0, 2 * tail)}
 
 
 def load_report(name: str) -> dict:
@@ -199,6 +268,13 @@ def main() -> None:
         pick = "A" if errors_a["fault_rate"] < errors_b["fault_rate"] else "B"
     else:
         pick = "A"  # tie: prefer the simpler dense baseline
+    significance = {
+        "ragas": [
+            paired_ragas_delta(rep_a["rows"], rep_b["rows"], m) for m in RAGAS_METRICS
+        ],
+        "answered": mcnemar_answered(rep_a["rows"], rep_b["rows"]),
+    }
+
     recommendation = {
         "provisional_pick": pick,
         "quality_wins": quality_wins,
@@ -220,6 +296,7 @@ def main() -> None:
             "errors": errors_b,
         },
         "table": rows,
+        "significance": significance,
         "recommendation": recommendation,
     }
 
@@ -275,6 +352,28 @@ def main() -> None:
     md.append(
         f"| **fautes / taux** | {errors_a['faults']} ({errors_a['fault_rate']}) "
         f"| {errors_b['faults']} ({errors_b['fault_rate']}) |"
+    )
+    md.append("")
+    md.append("## Significativité (questions appariées)")
+    md.append("")
+    md.append("| Métrique | n | Δ (B−A) | IC 95 % (bootstrap) | Établi ? |")
+    md.append("|---|---|---|---|---|")
+    for s in significance["ragas"]:
+        if not s["n"]:
+            md.append(f"| {s['metric']} | 0 | n/a | scores par question absents | — |")
+            continue
+        established = (
+            "oui" if s["ci_low"] > 0 or s["ci_high"] < 0 else "non (0 dans l'IC)"
+        )
+        md.append(
+            f"| {s['metric']} | {s['n']} | {s['delta']:+.3f} "
+            f"| [{s['ci_low']:+.3f} ; {s['ci_high']:+.3f}] | {established} |"
+        )
+    ans = significance["answered"]
+    md.append("")
+    md.append(
+        f"Réponse vs abstention (sourçables, McNemar exact) : répondu par A seul = {ans['a_only']}, "
+        f"par B seul = {ans['b_only']}, p = {ans['p_value']:.3f}."
     )
     md.append("")
     md.append("## Recommandation (provisoire)")

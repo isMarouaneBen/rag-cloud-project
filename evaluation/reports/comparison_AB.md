@@ -32,6 +32,16 @@
 | acl_leak | 0 | 0 |
 | **fautes / taux** | 1 (0.0263) | 1 (0.0263) |
 
+## Significativité (questions appariées)
+
+| Métrique | n | Δ (B−A) | IC 95 % (bootstrap) | Établi ? |
+|---|---|---|---|---|
+| faithfulness | 0 | n/a | scores par question absents | — |
+| answer_relevancy | 0 | n/a | scores par question absents | — |
+| context_precision | 0 | n/a | scores par question absents | — |
+
+Réponse vs abstention (sourçables, McNemar exact) : répondu par A seul = 1, par B seul = 0, p = 1.000.
+
 ## Recommandation (provisoire)
 
 Configuration **B** — victoires qualité A=1 / B=2, taux de fautes A=0.0263 / B=0.0263.

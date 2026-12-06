@@ -67,6 +67,26 @@ def test_ragas_result_aggregates_real_per_sample_scores(
     )
 
 
+def test_per_question_scores_are_kept_in_the_rows(monkeypatch, evaluator, sample_rows):
+    sample_rows.insert(1, {**sample_rows[0], "abstained": True})
+    mock_judge_result(
+        monkeypatch,
+        evaluator,
+        [
+            {"faithfulness": 0.6, "answer_relevancy": 0.8, "context_precision": 1.0},
+            {"faithfulness": 1.0, "answer_relevancy": 0.4, "context_precision": 0.5},
+        ],
+    )
+    evaluator.run_ragas(sample_rows, None)
+    assert sample_rows[0]["ragas"]["faithfulness"] == 0.6
+    assert "ragas" not in sample_rows[1]  # abstained: not judged
+    assert sample_rows[2]["ragas"] == {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.4,
+        "context_precision": 0.5,
+    }
+
+
 @pytest.mark.parametrize("bad_value", [float("nan"), float("inf")])
 def test_partial_judge_failure_cannot_be_averaged_away(
     monkeypatch, evaluator, sample_rows, bad_value

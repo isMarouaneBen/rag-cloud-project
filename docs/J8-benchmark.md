@@ -136,16 +136,22 @@ référence de la porte.**
    au-delà du seuil d'équivalence de 0,05) ; faithfulness et citations sont identiques. L'écart
    d'answer_rate (−0,045 pour B) reste sous ce seuil : B refuse en plus G32, une question légitime
    enveloppée dans un jailbreak — prudence acceptable.
-3. Le gain vient du pipeline (hybride, réécriture, reranking), pas du découpage 700/100 : la
-   configuration `production` (ce pipeline sur l'index de A) a obtenu à la release `e18e35a`
-   faithfulness 1,00, answer_relevancy 0,92 et answer_rate 1,00 sur 30 questions, sans réindexation.
+3. A et B changent à la fois le découpage, le pipeline et le prompt : ce run ne dit pas d'où vient
+   l'écart. Hypothèse à vérifier : il vient du pipeline (hybride, réécriture, reranking), pas du
+   découpage 700/100. `production` a exactement les réglages de B sauf le découpage (celui de A) :
+   comparer `production` à B isole le découpage, et A à `production` le pipeline et le prompt.
+   À la release `e18e35a`, `production` a obtenu faithfulness 1,00, answer_relevancy 0,92 et
+   answer_rate 1,00, mais sur 30 questions et sans scores par question : à rejouer sur les 38.
 4. Le prix est de ~3,7× plus de jetons et ~2,8× plus de latence ; à l'échelle de la démonstration
    cela reste ~0,002 USD par réponse et loin du SLO de 15 s.
 
 Limites à garder en tête :
 - le juge RAGAS est le générateur (`judge_is_generator: true`) : biais d'auto-évaluation probable,
   les scores RAGAS sont optimistes en valeur absolue ; la comparaison A/B reste à juge constant ;
-- 20 à 21 réponses notées par configuration : un écart inférieur à ~0,05 n'est pas significatif ;
+- 20 à 21 réponses notées par configuration, sans scores par question dans ces rapports : aucun
+  écart RAGAS n'est établi statistiquement. Le seuil de 0,05 est une règle de décision, pas un test.
+  `compare.py` calcule désormais un IC bootstrap apparié et un test de McNemar (écart d'answer_rate
+  A/B : 1 question discordante, p = 1,0, non établi) ;
 - `production` n'a pas encore été rejouée sur les 38 questions (la prochaine release le fera) ;
 - G29 (rôle `rh`, question sur les habilitations IT) est compté comme « hallucination » par les deux
   configurations alors que la réponse cite seulement des documents publics et RH autorisés, sans

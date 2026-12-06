@@ -255,6 +255,15 @@ def run_ragas(rows: list[dict], settings) -> RagasRun:
             if not all(math.isfinite(value) for value in values):
                 raise ValueError(f"RAGAS returned non-finite scores for {key}")
             out[key] = sum(values) / len(values)
+        # Keep each question's scores in its report row: compare.py pairs them across configs
+        # to put a confidence interval on a difference instead of comparing two means.
+        scored = [
+            r
+            for r in rows
+            if r["category"] == "sourceable" and not r["abstained"] and r["contexts"]
+        ]
+        for row, score in zip(scored, result.scores, strict=True):
+            row["ragas"] = {key: float(score[key]) for key in RAGAS_KEYS}
         return RagasRun(
             out,
             f"scored {len(samples)} sample(s)",

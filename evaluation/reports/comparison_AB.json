@@ -218,6 +218,36 @@
       "winner": "A"
     }
   ],
+  "significance": {
+    "ragas": [
+      {
+        "metric": "faithfulness",
+        "n": 0,
+        "delta": null,
+        "ci_low": null,
+        "ci_high": null
+      },
+      {
+        "metric": "answer_relevancy",
+        "n": 0,
+        "delta": null,
+        "ci_low": null,
+        "ci_high": null
+      },
+      {
+        "metric": "context_precision",
+        "n": 0,
+        "delta": null,
+        "ci_low": null,
+        "ci_high": null
+      }
+    ],
+    "answered": {
+      "a_only": 1,
+      "b_only": 0,
+      "p_value": 1.0
+    }
+  },
   "recommendation": {
     "provisional_pick": "B",
     "quality_wins": {
