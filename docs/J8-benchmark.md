@@ -140,8 +140,13 @@ référence de la porte.**
    l'écart. Hypothèse à vérifier : il vient du pipeline (hybride, réécriture, reranking), pas du
    découpage 700/100. `production` a exactement les réglages de B sauf le découpage (celui de A) :
    comparer `production` à B isole le découpage, et A à `production` le pipeline et le prompt.
-   À la release `e18e35a`, `production` a obtenu faithfulness 1,00, answer_relevancy 0,92 et
-   answer_rate 1,00, mais sur 30 questions et sans scores par question : à rejouer sur les 38.
+   Release `af71710` (6 décembre, porte verte, déployée) : `production` sur les 38 questions obtient
+   faithfulness 0,990, answer_relevancy 0,912, context_precision 1,000, citation_accuracy 1,000,
+   answer_rate 0,909 (20/22), abstention_accuracy 0,938, 0 fuite, p95 5,5 s, 0,086 USD, 0 échec du
+   juge. Ses scores sont ceux de B à moins de 0,02 près : rien n'indique que le découpage 700/100
+   apporte quelque chose, ce qui conforte le choix de garder l'index de A. Ce n'est pas une preuve :
+   ces rapports n'ont pas de scores par question (comparaison appariée impossible) et les runs
+   datent de jours différents.
 4. Le prix est de ~3,7× plus de jetons et ~2,8× plus de latence ; à l'échelle de la démonstration
    cela reste ~0,002 USD par réponse et loin du SLO de 15 s.
 
@@ -152,9 +157,9 @@ Limites à garder en tête :
   écart RAGAS n'est établi statistiquement. Le seuil de 0,05 est une règle de décision, pas un test.
   `compare.py` calcule désormais un IC bootstrap apparié et un test de McNemar (écart d'answer_rate
   A/B : 1 question discordante, p = 1,0, non établi) ;
-- `production` n'a pas encore été rejouée sur les 38 questions (la prochaine release le fera) ;
 - G29 (rôle `rh`, question sur les habilitations IT) est compté comme « hallucination » par les deux
   configurations alors que la réponse cite seulement des documents publics et RH autorisés, sans
-  fuite : c'est l'étiquette du golden set qui est trop stricte, à requalifier.
+  fuite : l'ancienne question trouvait une réponse publique (`PUB-008`). Elle est reformulée le 06/12
+  sur un fait propre à `IT-005` (revue trimestrielle des habilitations).
 
 La baseline `evaluation/baselines/live-A.json` est mise à jour avec le run A de 38 questions.
