@@ -96,13 +96,24 @@ jobs:
           python-version: "3.13"
       - name: Install scanners (pinned)
         run: pip install pip-audit==2.10.1 checkov==3.4.14
+      # PyPI can time out (default 15 s): retry up to 3 times with a longer timeout. A real
+      # advisory fails every attempt, so retrying never hides a vulnerability.
       - name: pip-audit, production image dependencies (no exception allowed)
-        run: pip-audit --strict --disable-pip -r backend/requirements.lock
+        run: |
+          for attempt in 1 2 3; do
+            pip-audit --strict --disable-pip --timeout 60 -r backend/requirements.lock && exit 0
+            echo "::warning::pip-audit attempt $attempt failed"; sleep 20
+          done
+          exit 1
       - name: pip-audit, dev + evaluation tooling (documented exceptions only)
         # Not shipped in the image. Each ignored advisory is justified in .pip-audit-ignore.txt.
         run: |
           ignores=$(grep -Eo '^[A-Z]+-[0-9]+-[0-9]+' .pip-audit-ignore.txt | sed 's/^/--ignore-vuln /' | tr '\n' ' ')
-          pip-audit --strict --disable-pip -r backend/requirements-ci.lock $ignores
+          for attempt in 1 2 3; do
+            pip-audit --strict --disable-pip --timeout 60 -r backend/requirements-ci.lock $ignores && exit 0
+            echo "::warning::pip-audit attempt $attempt failed"; sleep 20
+          done
+          exit 1
       - name: gitleaks (secrets in git history)
         env:
           GITLEAKS_VERSION: 8.30.1
