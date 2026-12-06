@@ -140,9 +140,9 @@ variable "openai_judge_sku" {
 }
 
 variable "openai_judge_capacity" {
-  description = "RAGAS judge capacity in thousands of tokens per minute. A 38-question run sends about 115k input tokens in bursts."
+  description = "RAGAS judge capacity in thousands of tokens per minute. RAGAS sends ~115k input tokens in a burst of parallel calls: at 30 the judge got 1126 HTTP 429 for 137 successes and failed on 5 answers. Capacity is free on GlobalStandard (billed per token)."
   type        = number
-  default     = 30
+  default     = 150
 }
 
 variable "log_retention_days" {
