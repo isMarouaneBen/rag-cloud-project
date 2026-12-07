@@ -1,10 +1,10 @@
 metric,A,B,delta_B_minus_A,winner
-faithfulness,0.9762,0.975,-0.0011999999999999789,A
-answer_relevancy,0.843,0.9155,0.07250000000000001,B
+faithfulness,0.9571,0.9286,-0.02849999999999997,A
+answer_relevancy,0.8582,0.9369,0.07869999999999999,B
 context_precision,0.9762,1.0,0.023800000000000043,B
 citation_accuracy,1.0,1.0,0.0,
-abstention_accuracy,0.9375,0.9375,0.0,
+abstention_accuracy,1.0,1.0,0.0,
 acl_leaks,0,0,0,
-latency_p50_ms,916,3460,2544,A
-latency_p95_ms,1656,4632,2976,A
-tokens_total,14015,52322,38307,A
+latency_p50_ms,940,3772,2832,A
+latency_p95_ms,1852,5358,3506,A
+tokens_total,13988,52198,38210,A

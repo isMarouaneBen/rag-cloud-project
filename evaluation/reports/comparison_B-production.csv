@@ -1,0 +1,10 @@
+metric,A,B,delta_B_minus_A,winner
+faithfulness,0.9286,1.0,0.07140000000000002,B
+answer_relevancy,0.9369,0.9178,-0.019100000000000006,A
+context_precision,1.0,1.0,0.0,
+citation_accuracy,1.0,1.0,0.0,
+abstention_accuracy,1.0,1.0,0.0,
+acl_leaks,0,0,0,
+latency_p50_ms,3772,3952,180,A
+latency_p95_ms,5358,5280,-78,B
+tokens_total,52198,55594,3396,A
