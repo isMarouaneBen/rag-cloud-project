@@ -151,10 +151,22 @@ référence de la porte.**
    cela reste ~0,002 USD par réponse et loin du SLO de 15 s.
 
 Limites à garder en tête :
-- le juge RAGAS est le générateur (`judge_is_generator: true`) : biais d'auto-évaluation probable,
-  les scores RAGAS sont optimistes en valeur absolue ; la comparaison A/B reste à juge constant ;
-- 20 à 21 réponses notées par configuration, sans scores par question dans ces rapports : aucun
-  écart RAGAS n'est établi statistiquement. Le seuil de 0,05 est une règle de décision, pas un test.
+- dans ces runs A/B (et la release `production`), le juge RAGAS est le générateur
+  (`judge_is_generator: true`) : biais d'auto-évaluation probable, les scores RAGAS sont optimistes
+  en valeur absolue ; la comparaison A/B reste à juge constant. Depuis le 6 décembre, le profil Azure
+  utilise un juge séparé (déploiement `judge`, gpt-4.1, 150k TPM). A rejoué avec ce juge sur le jeu
+  corrigé (`report_live-A-38-judge.json`, nouvelle `baselines/live-A.json`) : faithfulness 0,957,
+  answer_relevancy 0,858, context_precision 0,976, abstention 16/16, 0 échec du juge, 0,33 USD
+  (juge ≈ 98 %). B et `production` rejoués le même soir avec ce juge (`report_live-B-38-judge.json`,
+  `report_live-production-38-judge.json`) : B 0,929 / 0,937, `production` 1,000 / 0,918
+  (faithfulness / answer_relevancy), abstention 16/16 partout, 0 fuite, porte verte pour les deux.
+  Comparaison appariée (`comparison_AB.md`, `comparison_A-production.md`, `comparison_B-production.md`) :
+  seul le gain d'answer_relevancy de B sur A est établi (+0,062, IC 95 % [+0,022 ; +0,109]) ; aucun
+  écart `production`/B n'est établi, ce qui conforte l'index de A. Le juge reste bruité à l'échelle
+  d'une question (G03 : réponses quasi identiques notées 0 chez B et 1 chez `production`), et
+  gpt-4.1 reste de la même famille que le générateur ;
+- runs du 5 décembre : 20 à 21 réponses notées par configuration, sans scores par question : aucun
+  écart RAGAS n'y est établi statistiquement (les runs du 6 décembre ci-dessus ont ces scores). Le seuil de 0,05 est une règle de décision, pas un test.
   `compare.py` calcule désormais un IC bootstrap apparié et un test de McNemar (écart d'answer_rate
   A/B : 1 question discordante, p = 1,0, non établi) ;
 - G29 (rôle `rh`, question sur les habilitations IT) est compté comme « hallucination » par les deux
