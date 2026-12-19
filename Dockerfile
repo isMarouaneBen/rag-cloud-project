@@ -1,7 +1,7 @@
 # Stage 1: frontend (Vite + React) -> /src/frontend/dist
 # Base images are pinned by digest (Dependabot keeps them current, see .github/dependabot.yml).
 # Runtime versions match CI and the locks (Python 3.13, Node 24): change them in all three at once.
-FROM node:24-alpine@sha256:c20202e30389495313c0525dea9595a486ff2b09dda6bdf40bf95706e2498a54 AS frontend
+FROM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS frontend
 WORKDIR /src/frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
